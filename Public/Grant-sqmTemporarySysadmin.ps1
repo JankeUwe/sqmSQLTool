@@ -56,6 +56,13 @@
     Login/-Gruppe, der/die temporaer die Rolle erhalten soll: Windows-/AD-Konto
     (DOMAIN\Konto), AD-Gruppe, oder ein bereits vorhandener SQL-Auth-Login.
 
+.PARAMETER AddCurrentDomain
+    Stellt dem Login die Domaene des aufrufenden Benutzers voran ($env:USERDOMAIN), wenn
+    -Login keine Domaene enthaelt. Aus 'u.maier' wird so 'DOM\u.maier', der Anwender muss die
+    Domaene nicht selbst eintippen. Enthaelt -Login bereits '\' oder '@', bleibt er unveraendert.
+    Achtung: Ein vorhandener SQL-Auth-Login gleichen Namens wird mit diesem Schalter NICHT
+    getroffen, vergeben wird der Windows-Login DOMAENE\Name.
+
 .PARAMETER Role
     Feste Serverrolle: 'sysadmin' (Default) oder 'dbcreator'.
 
@@ -98,6 +105,10 @@
     # Zeigt nur, was passieren wuerde - nur auf SQL01, ohne Replicas.
 
 .EXAMPLE
+    Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login 'u.maier' -AddCurrentDomain -Days 1 -TicketNumber 'INC0012346'
+    # Login wird zu '<eigene Domaene>\u.maier', die Domaene muss nicht angegeben werden.
+
+.EXAMPLE
     Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login 'app_deploy' -Role dbcreator -Days 1 -TicketNumber 'CHG9001'
     # dbcreator statt sysadmin, fuer einen bestehenden SQL-Login.
 
@@ -125,6 +136,8 @@ function Grant-sqmTemporarySysadmin
 		[Parameter(Mandatory = $true)]
 		[ValidateNotNullOrEmpty()]
 		[string]$Login,
+		[Parameter(Mandatory = $false)]
+		[switch]$AddCurrentDomain,
 		[Parameter(Mandatory = $false)]
 		[ValidateSet('sysadmin', 'dbcreator')]
 		[string]$Role = 'sysadmin',
@@ -166,6 +179,23 @@ function Grant-sqmTemporarySysadmin
 		# Einschraenkung "nur Windows-Logins" gilt nur noch fuer das automatische Anlegen bei
 		# Fehlen (CREATE LOGIN ... FROM WINDOWS macht fuer einen SQL-Login keinen Sinn) und wird
 		# dafuer in Invoke-sqmTempSysadminAction geprueft, nicht hier pauschal fuer jeden Login.
+
+		# --- Domaene voranstellen (optional) ---
+		if ($AddCurrentDomain -and $Login -notmatch '[\\@]')
+		{
+			$domain = $env:USERDOMAIN
+			if ([string]::IsNullOrWhiteSpace($domain))
+			{
+				throw "-AddCurrentDomain: Domaene des aufrufenden Benutzers nicht ermittelbar (USERDOMAIN leer). Login bitte als DOMAENE\Konto angeben."
+			}
+			if ($domain -eq $env:COMPUTERNAME)
+			{
+				Write-Warning "-AddCurrentDomain: Der aufrufende Benutzer ist lokal angemeldet, vorangestellt wird der Computername '$domain' (lokales Konto, keine Domaene)."
+			}
+			$newLogin = "$domain\$Login"
+			Invoke-sqmLogging -Message "-AddCurrentDomain: Login '$Login' -> '$newLogin'" -FunctionName $functionName -Level 'INFO'
+			$Login = $newLogin
+		}
 
 		# --- Zeiten bestimmen ---
 		$now = Get-Date

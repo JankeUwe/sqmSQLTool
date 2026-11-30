@@ -82,6 +82,12 @@
 .PARAMETER NoOpen
     Do not open the HTML file after the scan.
 
+.PARAMETER HideDatabaseOwner
+    Hides the real database owner: every database owner is written as 'sa'. Use this when the sa
+    login has been renamed and the new name must not appear in documents for third parties. Agent
+    job owners that are the sa login (SID 0x01) are also written as 'sa'. Other job owners and the
+    security section (logins, users) are not changed; the security section stays internal anyway.
+
 .PARAMETER AllReplicas
     Default $true. Applies only when an instance is part of an AlwaysOn availability group: the
     hosts of all partner replicas are scanned in the same run, each with its own HTML file. Host data
@@ -99,6 +105,10 @@
 .EXAMPLE
     Get-sqmProviderInventory -AllReplicas $false
     On an AlwaysOn node: scan only this computer, not the partner replicas.
+
+.EXAMPLE
+    Get-sqmProviderInventory -HideDatabaseOwner
+    The sa login is renamed: every database owner appears as 'sa', the real name stays hidden.
 
 .NOTES
     Run as local administrator for complete OS data (volumes, services, power plan).
@@ -136,6 +146,8 @@ function Get-sqmProviderInventory
 		[switch]$SaveJson,
 		[Parameter(Mandatory = $false)]
 		[switch]$NoOpen,
+		[Parameter(Mandatory = $false)]
+		[switch]$HideDatabaseOwner,
 		[Parameter(Mandatory = $false)]
 		[bool]$AllReplicas = $true
 	)
@@ -561,7 +573,7 @@ function Get-sqmProviderInventory
 
 			#--- databases (user databases + tempdb only)
 			$dbRows = @(Invoke-Section 'databases' {
-					Invoke-Q $conn 'SELECT d.*, SUSER_SNAME(d.owner_sid) AS owner_name FROM sys.databases d WHERE d.database_id > 4 OR d.database_id = 2 ORDER BY d.name'
+					Invoke-Q $conn $(if ($HideDatabaseOwner) { "SELECT d.*, N'sa' AS owner_name FROM sys.databases d WHERE d.database_id > 4 OR d.database_id = 2 ORDER BY d.name" } else { 'SELECT d.*, SUSER_SNAME(d.owner_sid) AS owner_name FROM sys.databases d WHERE d.database_id > 4 OR d.database_id = 2 ORDER BY d.name' })
 				})
 			$fileRows = @(Invoke-Section 'database.files' {
 					Invoke-Q $conn @'
@@ -855,10 +867,10 @@ function Get-sqmProviderInventory
 			{
 				$jobs = @(Invoke-Section 'agent.jobs' {
 						Invoke-Q $conn @'
-	SELECT j.job_id, j.name, j.enabled, SUSER_SNAME(j.owner_sid) AS owner_name, c.name AS category, j.date_created, j.date_modified,
+	SELECT j.job_id, j.name, j.enabled, CASE WHEN {HIDESA} = 1 AND j.owner_sid = 0x01 THEN N'sa' ELSE SUSER_SNAME(j.owner_sid) END AS owner_name, c.name AS category, j.date_created, j.date_modified,
 	 (SELECT COUNT(*) FROM msdb.dbo.sysjobsteps s WHERE s.job_id = j.job_id) AS step_count
 	FROM msdb.dbo.sysjobs j LEFT JOIN msdb.dbo.syscategories c ON c.category_id = j.category_id
-'@
+'@.Replace('{HIDESA}', $(if ($HideDatabaseOwner) { '1' } else { '0' }))
 					})
 				$hist = @(Invoke-Section 'agent.history' {
 						Invoke-Q $conn @'
@@ -1046,7 +1058,7 @@ function Get-sqmProviderInventory
 			scanned_by = $identity.Name
 			scanned_from = $env:COMPUTERNAME
 			powershell_version = $PSVersionTable.PSVersion.ToString()
-			options = [ordered]@{ include_agent_jobs = [bool]$IncludeAgentJobs; skip_security = [bool]$SkipSecurity; skip_per_database = [bool]$SkipPerDatabase; sample_seconds = $SampleSeconds; backup_history_days = $BackupHistoryDays; all_replicas = [bool]$AllReplicas }
+			options = [ordered]@{ include_agent_jobs = [bool]$IncludeAgentJobs; skip_security = [bool]$SkipSecurity; skip_per_database = [bool]$SkipPerDatabase; sample_seconds = $SampleSeconds; backup_history_days = $BackupHistoryDays; all_replicas = [bool]$AllReplicas; hide_database_owner = [bool]$HideDatabaseOwner }
 			mapping = [ordered]@{ application = $Application; parent_group = $ParentGroup }
 			host = $hostData
 			instances = @($nodeInstances)

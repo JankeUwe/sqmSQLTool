@@ -1,5 +1,17 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.243.0] - 2026-11-30
+
+### Erweitert: Get-sqmProviderInventory kann den Datenbankeigentuemer verbergen (-HideDatabaseOwner)
+
+Neuer Schalter `-HideDatabaseOwner`. Mit ihm steht bei jeder Datenbank `sa` als Owner, der echte Eigentuemer erscheint nicht im Inventar. Grund: Ist das sa-Konto umbenannt, soll der neue Name nicht in Unterlagen fuer Dritte auftauchen. Damit der Name nicht ueber die Agent-Jobs durchsickert, werden mit `-IncludeAgentJobs` auch Job-Owner mit der SID 0x01 (das sa-Konto) als `sa` ausgegeben; andere Job-Owner bleiben unveraendert. Der Security-Teil (Logins, Benutzer) wird nicht veraendert, er geht ohnehin nicht an den Provider. In den JSON-Daten steht der Schalter unter `options.hide_database_owner`.
+
+### Erweitert: Grant-sqmTemporarySysadmin kann die eigene Domaene voranstellen (-AddCurrentDomain)
+
+Neuer Schalter `-AddCurrentDomain`. Enthaelt `-Login` keine Domaene (kein `\` und kein `@`), wird die Domaene des aufrufenden Benutzers (`$env:USERDOMAIN`) vorangestellt: aus `u.maier` wird `DOMAENE\u.maier`. Der Anwender muss die Domaene nicht selbst eintippen. Logins mit Domaene oder als UPN bleiben unveraendert. Ist der Aufrufer lokal angemeldet, erscheint eine Warnung, dass der Computername vorangestellt wird. Die Umsetzung wird im Modul-Log protokolliert; Vergabe, Jobnamen und Entzugs-Job verwenden den vollstaendigen Namen. Hinweis: Mit dem Schalter wird immer der Windows-Login vergeben, nicht ein gleichnamiger SQL-Login.
+
+Geprueft: 4 neue Unit-Tests (Parameter und SQL von `-HideDatabaseOwner`; Domaene vorangestellt, auch im Entzugs-Job; Login mit Domaene oder UPN unveraendert; ohne Schalter unveraendert), alle 60 Tests der beiden Dateien gruen. Live unter Windows PowerShell 5.1 gegen DEV01: die geaenderten Abfragen liefern ohne Schalter 19 Datenbanken mit Owner `dev` und 2 mit `sa`, mit Schalter alle 21 mit `sa`; Job-Owner `dev` bleiben, sa-Jobs bleiben `sa`. `Grant-sqmTemporarySysadmin -Login u.test -AddCurrentDomain -WhatIf` ergibt `DEV03\u.test` mit Warnung (lokales Konto), `OTHER\u.test` bleibt unveraendert. Nicht geprueft: ein vollstaendiger Inventar-Lauf mit HTML (im Testlauf ohne Adminrechte scheitert der Energieplan, daher keine Datei), ein tatsaechlich umbenanntes sa-Konto und eine echte Domaenenanmeldung (Labor ohne Domaene).
+
 ## [1.9.242.0] - 2026-11-27
 
 ### Erweitert: Get-sqmProviderInventory scannt bei AlwaysOn alle Knoten in einem Lauf

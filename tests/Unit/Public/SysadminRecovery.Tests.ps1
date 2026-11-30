@@ -267,6 +267,22 @@ Describe 'Grant-sqmTemporarySysadmin' {
         $global:SqmCalls | Should -BeNullOrEmpty
     }
 
+    It '-AddCurrentDomain stellt die Domaene des Aufrufers voran' {
+        $r = Grant-sqmTemporarySysadmin -SqlInstance 'SQL01' -Login 'u.maier' -AddCurrentDomain -Days 1 -PrimaryOnly -WarningAction SilentlyContinue
+        $r.Login | Should -Be "$($env:USERDOMAIN)\u.maier"
+        ($global:SqmCalls | Where-Object { $_ -like 'Action:Grant:*' }) | Should -Be "Action:Grant:SQL01:$($env:USERDOMAIN)\u.maier:sysadmin"
+        ($global:SqmCalls | Where-Object { $_ -like 'Step:*' } | Select-Object -First 1) | Should -Match ([regex]::Escape("-Login '$($env:USERDOMAIN)\u.maier'"))
+    }
+
+    It '-AddCurrentDomain laesst Logins mit Domaene oder UPN unveraendert' {
+        (Grant-sqmTemporarySysadmin -SqlInstance 'SQL01' -Login 'OTHER\u.maier' -AddCurrentDomain -Days 1 -PrimaryOnly).Login | Should -Be 'OTHER\u.maier'
+        (Grant-sqmTemporarySysadmin -SqlInstance 'SQL01' -Login 'u.maier@corp.example' -AddCurrentDomain -Days 1 -PrimaryOnly).Login | Should -Be 'u.maier@corp.example'
+    }
+
+    It 'ohne -AddCurrentDomain bleibt der Login unveraendert' {
+        (Grant-sqmTemporarySysadmin -SqlInstance 'SQL01' -Login 'app_deploy' -Days 1 -PrimaryOnly).Login | Should -Be 'app_deploy'
+    }
+
     It 'validiert -Days und -Role' {
         { Grant-sqmTemporarySysadmin -SqlInstance 'SQL01' -Login 'DOM\user' -Days 0 } | Should -Throw
         { Grant-sqmTemporarySysadmin -SqlInstance 'SQL01' -Login 'DOM\user' -Days 3651 } | Should -Throw
