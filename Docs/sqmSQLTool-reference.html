@@ -146,7 +146,7 @@
 	<!-- SIDEBAR -->
 	<div class="psdb-st-sidebar">
 	<input class="psdb-st-sidebar-search" type="text" placeholder="Funktion suchen…" oninput="psstSearch(this.value)">
-																									<div class="psdb-st-nav-group" id="nav-alwayson">
+																											<div class="psdb-st-nav-group" id="nav-alwayson">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-alwayson-list')">
 	<span>🔄 AlwaysOn</span><span class="psdb-st-nav-count">24</span>
 	</div>
@@ -166,8 +166,8 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmpreferredprimarycheck')">Invoke-sqmPreferredPrimaryCheck</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmsqlalwaysonautoseeding')">Invoke-sqmSqlAlwaysOnAutoseeding</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-movesqmalwaysonlistener')">Move-sqmAlwaysOnListener</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmalwaysonloginsyncjob')">New-sqmAlwaysOnLoginSyncJob</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmalwaysonrepairjob')">New-sqmAlwaysOnRepairJob</span></li>
-<li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmautologinsyncjob')">New-sqmAlwaysOnLoginSyncJob</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmavailabilitygroup')">New-sqmAvailabilityGroup</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmpreferredprimaryjob')">New-sqmPreferredPrimaryJob</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-removesqmdatabasefromag')">Remove-sqmDatabaseFromAG</span></li>
@@ -178,12 +178,14 @@
 
 	<div class="psdb-st-nav-group" id="nav-distributed-ag">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-distributed-ag-list')">
-	<span>🌐 Distributed AG</span><span class="psdb-st-nav-count">5</span>
+	<span>🌐 Distributed AG</span><span class="psdb-st-nav-count">7</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-distributed-ag-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-addsqmdatabasetodistributedag')">Add-sqmDatabaseToDistributedAg</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmdistributedaghealth')">Get-sqmDistributedAgHealth</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmdistributedfailover')">Invoke-sqmDistributedFailover</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmdistributedavailabilitygroup')">New-sqmDistributedAvailabilityGroup</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-showsqmdistributedaggui')">Show-sqmDistributedAgGui</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmdistributedagmigrationprerequisite')">Test-sqmDistributedAgMigrationPrerequisite</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmdistributedagreadiness')">Test-sqmDistributedAgReadiness</span></li></ul>
 	</div>
 
@@ -198,9 +200,12 @@
 
 	<div class="psdb-st-nav-group" id="nav-backup-&-restore">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-backup-&-restore-list')">
-	<span>💾 Backup & Restore</span><span class="psdb-st-nav-count">18</span>
+	<span>💾 Backup & Restore</span><span class="psdb-st-nav-count">24</span>
 	</div>
-	<ul class="psdb-st-nav-funcs" id="nav-backup-&-restore-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmbackupexcludereport')">Get-sqmBackupExcludeReport</span></li>
+	<ul class="psdb-st-nav-funcs" id="nav-backup-&-restore-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-copysqmbackupfile')">Copy-sqmBackupFile</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-copysqmbackuptoagpeer')">Copy-sqmBackupToAgPeer</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-copysqmbackuptoarchive')">Copy-sqmBackupToArchive</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmbackupexcludereport')">Get-sqmBackupExcludeReport</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmdatabaserestorehistory')">Get-sqmDatabaseRestoreHistory</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmserversfromou')">Get-sqmServersFromOU</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmlogshrink')">Invoke-sqmLogShrink</span></li>
@@ -213,16 +218,19 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmrestoredatabasejob')">New-sqmRestoreDatabaseJob</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmrestoretestjob')">New-sqmRestoreTestJob</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-registersqmbackupexcludetrigger')">Register-sqmBackupExcludeTrigger</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-restoresqmtablefrombackup')">Restore-sqmTableFromBackup</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmbackupexcludepermission')">Set-sqmBackupExcludePermission</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-showsqmbackupexcludeform')">Show-sqmBackupExcludeForm</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-syncsqmbackupexcludetable')">Sync-sqmBackupExcludeTable</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmbackupintegrity')">Test-sqmBackupIntegrity</span></li>
-<li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmbackupstatus')">Test-sqmBackupStatus</span></li></ul>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmbackupstatus')">Test-sqmBackupStatus</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmtdpbackup')">Test-sqmTdpBackup</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmtdpconfiguration')">Test-sqmTdpConfiguration</span></li></ul>
 	</div>
 
 	<div class="psdb-st-nav-group" id="nav-sicherheit">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-sicherheit-list')">
-	<span>🔒 Security</span><span class="psdb-st-nav-count">26</span>
+	<span>🔒 Security</span><span class="psdb-st-nav-count">28</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-sicherheit-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-enablesqmmonitoringaccess')">Enable-sqmMonitoringAccess</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-exportsqmdatabaselogins')">Export-sqmDatabaseLogins</span></li>
@@ -238,6 +246,7 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmsysadminaccounts')">Get-sqmSysadminAccounts</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-grantsqmtemporarysysadmin')">Grant-sqmTemporarySysadmin</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-importsqmdatabaselogins')">Import-sqmDatabaseLogins</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-installsqmdiscoveryrole')">Install-sqmDiscoveryRole</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmloginaudit')">Invoke-sqmLoginAudit</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmsaobfuscation')">Invoke-sqmSaObfuscation</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmtempsysadminaction')">Invoke-sqmTempSysadminAction</span></li>
@@ -246,6 +255,7 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-repairsqmdbownerrisk')">Repair-sqmDbOwnerRisk</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-restoresqmsysadminaccess')">Restore-sqmSysadminAccess</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmdatabaseowner')">Set-sqmDatabaseOwner</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmdiscoverywmiaccess')">Set-sqmDiscoveryWmiAccess</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-syncsqmdatabaselogins')">Sync-sqmDatabaseLogins</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmdiscoveryaccess')">Test-sqmDiscoveryAccess</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmlogingroupaccess')">Test-sqmLoginGroupAccess</span></li>
@@ -254,7 +264,7 @@
 
 	<div class="psdb-st-nav-group" id="nav-diagnose-&-health">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-diagnose-&-health-list')">
-	<span>🩺 Diagnostics & Health</span><span class="psdb-st-nav-count">28</span>
+	<span>🩺 Diagnostics & Health</span><span class="psdb-st-nav-count">29</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-diagnose-&-health-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-copysqmntfspermissions')">Copy-sqmNTFSPermissions</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmagentjobschedulereport')">Get-sqmAgentJobScheduleReport</span></li>
@@ -267,6 +277,7 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmdiskspacereport')">Get-sqmDiskSpaceReport</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmerrorlog')">Get-sqmErrorLog</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmfilegrowthhistory')">Get-sqmFileGrowthHistory</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmmemorydump')">Get-sqmMemoryDump</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmoperationstatus')">Get-sqmOperationStatus</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmorphanedfiles')">Get-sqmOrphanedFiles</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmspnreport')">Get-sqmSpnReport</span></li>
@@ -288,7 +299,7 @@
 
 	<div class="psdb-st-nav-group" id="nav-performance">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-performance-list')">
-	<span>⚡ Performance</span><span class="psdb-st-nav-count">21</span>
+	<span>⚡ Performance</span><span class="psdb-st-nav-count">23</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-performance-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmautogrowthreport')">Get-sqmAutoGrowthReport</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmblockinghistory')">Get-sqmBlockingHistory</span></li>
@@ -310,7 +321,9 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmperfbaseline')">Invoke-sqmPerfBaseline</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmquerystore')">Invoke-sqmQueryStore</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmupdatestatistics')">Invoke-sqmUpdateStatistics</span></li>
-<li><span class="psdb-st-nav-func" onclick="psstJump('f-registersqmblockedprocessmonitor')">Register-sqmBlockedProcessMonitor</span></li></ul>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-registersqmblockedprocessmonitor')">Register-sqmBlockedProcessMonitor</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmtempdbfilecount')">Set-sqmTempDbFileCount</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmtempdbfilesize')">Set-sqmTempDbFileSize</span></li></ul>
 	</div>
 
 	<div class="psdb-st-nav-group" id="nav-wartung">
@@ -330,9 +343,10 @@
 
 	<div class="psdb-st-nav-group" id="nav-sql-konfiguration">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-sql-konfiguration-list')">
-	<span>⚙️ SQL Configuration</span><span class="psdb-st-nav-count">16</span>
+	<span>⚙️ SQL Configuration</span><span class="psdb-st-nav-count">18</span>
 	</div>
-	<ul class="psdb-st-nav-funcs" id="nav-sql-konfiguration-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-comparesqmserverconfiguration')">Compare-sqmServerConfiguration</span></li>
+	<ul class="psdb-st-nav-funcs" id="nav-sql-konfiguration-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-comparesqmconfigbaseline')">Compare-sqmConfigBaseline</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-comparesqmserverconfiguration')">Compare-sqmServerConfiguration</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-exportsqmdatabasesettings')">Export-sqmDatabaseSettings</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmserversetting')">Get-sqmServerSetting</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmsupportedcollations')">Get-sqmSupportedCollations</span></li>
@@ -342,6 +356,7 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmsetdatabaserecoverymode')">Invoke-sqmSetDatabaseRecoveryMode</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmssisconfiguration')">Invoke-sqmSsisConfiguration</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-repairsqmservername')">Repair-sqmServerName</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-savesqmconfigbaseline')">Save-sqmConfigBaseline</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmmaxdop')">Set-sqmMaxDop</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmmaxmemory')">Set-sqmMaxMemory</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmssrsconfiguration')">Set-sqmSsrsConfiguration</span></li>
@@ -360,13 +375,14 @@
 
 	<div class="psdb-st-nav-group" id="nav-inventar-&-suche">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-inventar-&-suche-list')">
-	<span>📋 Inventory & Search</span><span class="psdb-st-nav-count">7</span>
+	<span>📋 Inventory & Search</span><span class="psdb-st-nav-count">8</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-inventar-&-suche-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-exportsqmdatabasedocumentation')">Export-sqmDatabaseDocumentation</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-exportsqmserverconfiguration')">Export-sqmServerConfiguration</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-findsqmagentjobreference')">Find-sqmAgentJobReference</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-findsqmdatabaseobject')">Find-sqmDatabaseObject</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmlinkedserverusage')">Get-sqmLinkedServerUsage</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmproviderinventory')">Get-sqmProviderInventory</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmconfigrollback')">Invoke-sqmConfigRollback</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqminstanceinventory')">Invoke-sqmInstanceInventory</span></li></ul>
 	</div>
@@ -385,10 +401,11 @@
 
 	<div class="psdb-st-nav-group" id="nav-tls-&-zertifikate">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-tls-&-zertifikate-list')">
-	<span>🔐 TLS & Certificates</span><span class="psdb-st-nav-count">8</span>
+	<span>🔐 TLS & Certificates</span><span class="psdb-st-nav-count">9</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-tls-&-zertifikate-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmcertificatereport')">Get-sqmCertificateReport</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmtlsstatus')">Get-sqmTlsStatus</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmunencryptedconnection')">Get-sqmUnencryptedConnection</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-installsqmcertificate')">Install-sqmCertificate</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-installsqmcertificatetostore')">Install-sqmCertificateToStore</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmcertificaterequest')">New-sqmCertificateRequest</span></li>
@@ -456,7 +473,7 @@
 
 	<!-- CONTENT -->
 	<div class="psdb-st-content" id="psdb-st-content">
-																									<section class="psdb-st-section" id="cat-alwayson">
+																											<section class="psdb-st-section" id="cat-alwayson">
 	<h2 class="psdb-st-section-title">🔄 AlwaysOn</h2>
 
 	<div class="psdb-st-func-card" id="f-addsqmdatabasetoag">
@@ -846,22 +863,7 @@ Invoke-sqmSqlAlwaysOnAutoseeding -All</pre><button class="psdb-st-copy-btn" oncl
 	</div>
 	</div>
 
-	<div class="psdb-st-func-card" id="f-newsqmalwaysonrepairjob">
-	<div class="psdb-st-func-header">
-	<span class="psdb-st-func-name">New-sqmAlwaysOnRepairJob</span>
-	<span class="psdb-st-badge psdb-st-badge-alwayson">AlwaysOn</span>
-	</div>
-	<div class="psdb-st-func-desc">Creates a SQL Server Agent job that regularly runs Repair-sqmAlwaysOnDatabases.</div>
-	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 1 examples</div>
-	<div class="psdb-st-examples">
-	<div class="psdb-st-example">
-	<div class="psdb-st-example-label">New-sqmAlwaysOnRepairJob -SqlInstance &quot;SQL01&quot;</div>
-	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">New-sqmAlwaysOnRepairJob -SqlInstance &quot;SQL01&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
-	</div>
-	</div>
-	</div>
-
-	<div class="psdb-st-func-card" id="f-newsqmautologinsyncjob">
+	<div class="psdb-st-func-card" id="f-newsqmalwaysonloginsyncjob">
 	<div class="psdb-st-func-header">
 	<span class="psdb-st-func-name">New-sqmAlwaysOnLoginSyncJob</span>
 	<span class="psdb-st-badge psdb-st-badge-alwayson">AlwaysOn</span>
@@ -876,6 +878,21 @@ Invoke-sqmSqlAlwaysOnAutoseeding -All</pre><button class="psdb-st-copy-btn" oncl
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">New-sqmAlwaysOnLoginSyncJob -SqlInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;ProdAG&quot; -AuditAdOrphans -Force</div>
 	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">New-sqmAlwaysOnLoginSyncJob -SqlInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;ProdAG&quot; -AuditAdOrphans -Force</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-newsqmalwaysonrepairjob">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">New-sqmAlwaysOnRepairJob</span>
+	<span class="psdb-st-badge psdb-st-badge-alwayson">AlwaysOn</span>
+	</div>
+	<div class="psdb-st-func-desc">Creates a SQL Server Agent job that regularly runs Repair-sqmAlwaysOnDatabases.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 1 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">New-sqmAlwaysOnRepairJob -SqlInstance &quot;SQL01&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">New-sqmAlwaysOnRepairJob -SqlInstance &quot;SQL01&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -1094,17 +1111,17 @@ Repair-sqmAlwaysOnDatabases -Force</pre><button class="psdb-st-copy-btn" onclick
 	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
 	<div class="psdb-st-examples">
 	<div class="psdb-st-example">
-	<div class="psdb-st-example-label">Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -Force</div>
-	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -Force</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	<div class="psdb-st-example-label">Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -TargetInstance &quot;NEW01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -Force</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -TargetInstance &quot;NEW01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -Force</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	<div class="psdb-st-example">
-	<div class="psdb-st-example-label">Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -WhatIf</div>
-	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -WhatIf</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	<div class="psdb-st-example-label">Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -TargetInstance &quot;NEW01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -TargetInstance &quot;NEW01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -WhatIf</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	<div class="psdb-st-example">
-	<div class="psdb-st-example-label"># Rollback zum alten System nach fehlgeschlagenem Failover:</div>
-	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Rollback zum alten System nach fehlgeschlagenem Failover:
-    Invoke-sqmDistributedFailover -SqlInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -Rollback -Force</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	<div class="psdb-st-example-label"># Rollback: SqlInstance ist jetzt das neue System (aktueller Primary), TargetInstance das alte</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Rollback: SqlInstance ist jetzt das neue System (aktueller Primary), TargetInstance das alte
+    Invoke-sqmDistributedFailover -SqlInstance &quot;NEW01&quot; -TargetInstance &quot;SQL01&quot; -AvailabilityGroupName &quot;MyDAG&quot; -Rollback -Force</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -1128,6 +1145,40 @@ Repair-sqmAlwaysOnDatabases -Force</pre><button class="psdb-st-copy-btn" onclick
         -SecondaryFqdn     &quot;DR-SQL01.domain.local&quot; `
         -ServiceAccount    &quot;DOMAIN\SqlServiceAccount&quot; `
         -SeedingMode       Automatic</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-showsqmdistributedaggui">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Show-sqmDistributedAgGui</span>
+	<span class="psdb-st-badge psdb-st-badge-distributed">Distributed</span>
+	</div>
+	<div class="psdb-st-func-desc">Wizard (GUI) for migrating an AlwaysOn AG to a new AlwaysOn cluster via Distributed AG.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 2 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Show-sqmDistributedAgGui</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Show-sqmDistributedAgGui</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Show-sqmDistributedAgGui -Language en</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Show-sqmDistributedAgGui -Language en</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-testsqmdistributedagmigrationprerequisite">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Test-sqmDistributedAgMigrationPrerequisite</span>
+	<span class="psdb-st-badge psdb-st-badge-distributed">Distributed</span>
+	</div>
+	<div class="psdb-st-func-desc">Checks all prerequisites for migrating an AlwaysOn AG to a new cluster via Distributed AG.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 1 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmDistributedAgMigrationPrerequisite -SourceInstance SQL01 -SourceAgName ProdAG -TargetInstance NEW01 -TargetAgName NewAG</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmDistributedAgMigrationPrerequisite -SourceInstance SQL01 -SourceAgName ProdAG -TargetInstance NEW01 -TargetAgName NewAG</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -1213,6 +1264,114 @@ Repair-sqmAlwaysOnDatabases -Force</pre><button class="psdb-st-copy-btn" onclick
 
 	<section class="psdb-st-section" id="cat-backup-&-restore">
 	<h2 class="psdb-st-section-title">💾 Backup & Restore</h2>
+
+	<div class="psdb-st-func-card" id="f-copysqmbackupfile">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Copy-sqmBackupFile</span>
+	<span class="psdb-st-badge psdb-st-badge-backup">Backup</span>
+	</div>
+	<div class="psdb-st-func-desc">Copies the newest backup file of an Ola backup folder from one of the two AG nodes to a target, optionally under another name.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupFile -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB\SERVER1$AG1&#39; -Database arenap01_HST -TargetPath &#39;\\fs\archiv\arena&#39; -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupFile -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB\SERVER1$AG1&#39; -Database arenap01_HST -TargetPath &#39;\\fs\archiv\arena&#39; -WhatIf
+
+    Zeigt, welche Datei kopiert wuerde (neuestes Full von beiden Knoten), ohne zu kopieren.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupFile -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB\SERVER1$AG1&#39; -Database arenap01_HST -TargetPath &#39;\\fs\archiv\arena&#39; -TargetFile &#39;{Database}_Weekly.bak&#39; -Overwrite</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupFile -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB\SERVER1$AG1&#39; -Database arenap01_HST -TargetPath &#39;\\fs\archiv\arena&#39; -TargetFile &#39;{Database}_Weekly.bak&#39; -Overwrite
+
+    Feste Zieldatei, die jede Woche ersetzt wird.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupFile -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB\SERVER1$AG1&#39; -Database DB1,DB2 -BackupType Full,Log -TargetPath &#39;\\fs\archiv\{Database}&#39;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupFile -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB\SERVER1$AG1&#39; -Database DB1,DB2 -BackupType Full,Log -TargetPath &#39;\\fs\archiv\{Database}&#39;
+
+    Full und Log je Datenbank, in einen Ordner pro Datenbank, unter dem Quellnamen.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-copysqmbackuptoagpeer">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Copy-sqmBackupToAgPeer</span>
+	<span class="psdb-st-badge psdb-st-badge-backup">Backup</span>
+	</div>
+	<div class="psdb-st-func-desc">Kopiert Backup-Dateien aus einem lokalen Verzeichnis auf denselben Pfad der anderen Always-On-Replikate.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 5 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupToAgPeer -SourcePath &#39;G:\Backup\Anonym&#39;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupToAgPeer -SourcePath &#39;G:\Backup\Anonym&#39;
+
+    Kopiert alle *.bak aus G:\Backup\Anonym auf \\&lt;Partner&gt;\G$\Backup\Anonym, Partner werden aus dem AG ermittelt.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupToAgPeer -SourcePath &#39;G:\Backup\Anonym&#39; -Filter &#39;*_anonym*.bak&#39; -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupToAgPeer -SourcePath &#39;G:\Backup\Anonym&#39; -Filter &#39;*_anonym*.bak&#39; -WhatIf
+
+    Zeigt, wohin kopiert wuerde, ohne etwas zu kopieren.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupToAgPeer -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB&#39; -Recurse</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupToAgPeer -SourcePath &#39;F:\Daten\MSSQLSERVER\Backup\Usr-DB&#39; -Recurse
+
+    Ola-Backups mit Unterordnern (Server$AG\Datenbank\FULL) samt Ordnerstruktur auf die anderen Replikate.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label"># Zusaetzlicher Step im vorhandenen Backup-Job, arbeitet nur auf dem Primary</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Zusaetzlicher Step im vorhandenen Backup-Job, arbeitet nur auf dem Primary
+    New-sqmAgentCommandJob -SqlInstance &#39;SQL01&#39; -JobName &#39;Anonym_Backup&#39; -AppendStep -Command @{
+        FunctionName = &#39;Copy-sqmBackupToAgPeer&#39;
+        Parameters   = @{ SourcePath = &#39;G:\Backup\Anonym&#39;; Filter = &#39;*_anonym*.bak&#39; }
+        PrimaryOnly  = $true
+    }</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label"># Nachhol-Job: Samstag und Sonntag frueh, falls die Kopie am Freitag durch Failover oder Patch ausgefallen ist</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Nachhol-Job: Samstag und Sonntag frueh, falls die Kopie am Freitag durch Failover oder Patch ausgefallen ist
+    New-sqmAgentCommandJob -SqlInstance &#39;SQL01&#39; -JobName &#39;Anonym_Backup_Nachkopie&#39; -ScheduleType Weekly -ScheduleDays &#39;Saturday&#39;,&#39;Sunday&#39; -ScheduleTime &#39;06:00&#39; -Command @{
+        FunctionName = &#39;Copy-sqmBackupToAgPeer&#39;
+        Parameters   = @{ SourcePath = &#39;G:\Backup\Anonym&#39;; Filter = &#39;*_anonym*.bak&#39; }
+        PrimaryOnly  = $true
+    }</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-copysqmbackuptoarchive">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Copy-sqmBackupToArchive</span>
+	<span class="psdb-st-badge psdb-st-badge-backup">Backup</span>
+	</div>
+	<div class="psdb-st-func-desc">Copies the last full backups of a month or year (month-end/year-end backups) to an archive folder.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupToArchive -Destination &#39;\\fileserver\sqlarchiv&#39; -Period Month -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupToArchive -Destination &#39;\\fileserver\sqlarchiv&#39; -Period Month -WhatIf
+
+    Zeigt, welche Backups des letzten Monats wohin kopiert wuerden.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Copy-sqmBackupToArchive -Destination &#39;\\fileserver\sqlarchiv&#39; -Period Year -ReferenceDate &#39;2027-01-15&#39;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Copy-sqmBackupToArchive -Destination &#39;\\fileserver\sqlarchiv&#39; -Period Year -ReferenceDate &#39;2027-01-15&#39;
+
+    Jahresendbackups von 2026.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label"># Taeglicher Job nur auf dem Primary: holt das Monatsendbackup, sobald der Monat vorbei ist; weitere Laeufe sind No-Ops</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Taeglicher Job nur auf dem Primary: holt das Monatsendbackup, sobald der Monat vorbei ist; weitere Laeufe sind No-Ops
+    New-sqmAgentCommandJob -SqlInstance &#39;SQL01&#39; -JobName &#39;Archiv_Monatsende&#39; -ScheduleType Daily -ScheduleTime &#39;05:00&#39; -Command @{
+        FunctionName = &#39;Copy-sqmBackupToArchive&#39;
+        Parameters   = @{ Destination = &#39;\\fileserver\sqlarchiv&#39;; Period = &#39;Month&#39; }
+        PrimaryOnly  = $true
+    }</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
 
 	<div class="psdb-st-func-card" id="f-getsqmbackupexcludereport">
 	<div class="psdb-st-func-header">
@@ -1709,6 +1868,38 @@ New-sqmRestoreTestJob -SqlInstance &quot;SQL01&quot; -DatabaseName &quot;Kunde&q
 	</div>
 	</div>
 
+	<div class="psdb-st-func-card" id="f-restoresqmtablefrombackup">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Restore-sqmTableFromBackup</span>
+	<span class="psdb-st-badge psdb-st-badge-backup">Backup</span>
+	</div>
+	<div class="psdb-st-func-desc">Restores single tables from a database backup as copies (for example dbo.Orders_restore_20261201) into a database, without touching the original tables.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Restore-sqmTableFromBackup -SqlInstance SQL01 -Database Shop -Table dbo.Orders</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">Restore-sqmTableFromBackup -SqlInstance SQL01 -Database Shop -Table dbo.Orders
+
+Restores the newest state of dbo.Orders as dbo.Orders_restore_&lt;today&gt; into Shop.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Restore-sqmTableFromBackup -SqlInstance SQL01 -Database Shop -Table dbo.Orders, dbo.OrderLines `</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">Restore-sqmTableFromBackup -SqlInstance SQL01 -Database Shop -Table dbo.Orders, dbo.OrderLines `
+    -RestoreTime &#39;2026-11-30 07:45&#39; -IncludeIndexes
+
+Point-in-time restore of two tables (one restore of the copy for both), with primary key and indexes.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Restore-sqmTableFromBackup -SqlInstance SQL01 -Database Shop -Table Orders -TargetDatabase Scratch `</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">Restore-sqmTableFromBackup -SqlInstance SQL01 -Database Shop -Table Orders -TargetDatabase Scratch `
+    -BackupPath &#39;\\backup01\sql\Shop&#39; -WhatIf
+
+Shows the backup chain, restore mode (full or partial) and target names from backup files in a
+folder, without restoring anything.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
 	<div class="psdb-st-func-card" id="f-setsqmbackupexcludepermission">
 	<div class="psdb-st-func-header">
 	<span class="psdb-st-func-name">Set-sqmBackupExcludePermission</span>
@@ -1825,6 +2016,55 @@ Sync-sqmBackupExcludeTable -SqlInstance &quot;SQL01\INST1&quot;</pre><button cla
 	</div>
 	</div>
 
+	<div class="psdb-st-func-card" id="f-testsqmtdpbackup">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Test-sqmTdpBackup</span>
+	<span class="psdb-st-badge psdb-st-badge-backup">Backup</span>
+	</div>
+	<div class="psdb-st-func-desc">Checks the TDP (IBM Spectrum Protect for SQL) backup solution end to end and reports every problem it can find, with a hint how to fix it.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmTdpBackup -SqlInstance &quot;SQL01&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmTdpBackup -SqlInstance &quot;SQL01&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label"># Only what needs attention, no report files</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Only what needs attention, no report files
+    (Test-sqmTdpBackup -SqlInstance &quot;SQL01&quot; -NoReport).Findings | Where-Object Severity -ne &#39;Info&#39;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label"># Also test the TSM server connection, non-default TDP directory</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Also test the TSM server connection, non-default TDP directory
+    Test-sqmTdpBackup -SqlInstance &quot;SQL01&quot; -TdpDir &#39;D:\Tivoli\TDPSql&#39; -TestTsmServer</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-testsqmtdpconfiguration">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Test-sqmTdpConfiguration</span>
+	<span class="psdb-st-badge psdb-st-badge-backup">Backup</span>
+	</div>
+	<div class="psdb-st-func-desc">Checks the configuration and the logs of the TDP (IBM Spectrum Protect for SQL) backup solution without any SQL Server access and gives a fix hint for every problem found.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmTdpConfiguration</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmTdpConfiguration</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label"># Remote server, only what needs attention</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Remote server, only what needs attention
+    (Test-sqmTdpConfiguration -ComputerName SQL01 -NoReport).Findings | Where-Object Severity -ne &#39;Info&#39;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmTdpConfiguration -TdpDir &#39;D:\Tivoli\TDPSql&#39; -TestTsmServer</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmTdpConfiguration -TdpDir &#39;D:\Tivoli\TDPSql&#39; -TestTsmServer</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
 	</section>
 
 	<section class="psdb-st-section" id="cat-sicherheit">
@@ -1857,7 +2097,7 @@ Sync-sqmBackupExcludeTable -SqlInstance &quot;SQL01\INST1&quot;</pre><button cla
 	<span class="psdb-st-badge psdb-st-badge-sicherheit">Security</span>
 	</div>
 	<div class="psdb-st-func-desc">Exports the SQL-authentication logins backing a database&#39;s users as a portable, self-contained T-SQL script (password hash + SID), for later application on a different, possibly unreachable instance via Import-sqmDatabaseLogins.</div>
-	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 4 examples</div>
 	<div class="psdb-st-examples">
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Export-sqmDatabaseLogins -SqlInstance &#39;ProdSQL&#39; -Database &#39;Frontarena&#39; -OutputPath &#39;\\Share\Handover\Frontarena_Logins.sql&#39;</div>
@@ -1879,6 +2119,13 @@ Writes into an auto-named file inside C:\Temp, skipping any login starting with 
 Scheduled export via the AG listener: writes a new timestamped file on every run and keeps only
 the three newest Frontarena exports from that source in \\Share\Handover. On the Test side,
 Import-sqmDatabaseLogins -InputPath &lt;copied directory&gt; picks the newest one.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Export-sqmDatabaseLogins -SqlInstance &#39;ProdAgListener&#39; -Database &#39;Frontarena&#39; -OutputPath &#39;\\Share\Handover&#39; -LatestCopy</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">Export-sqmDatabaseLogins -SqlInstance &#39;ProdAgListener&#39; -Database &#39;Frontarena&#39; -OutputPath &#39;\\Share\Handover&#39; -LatestCopy
+
+Writes the timestamped file (history) and additionally DatabaseLogins_Frontarena_&lt;Instance&gt;_latest.sql
+under a constant name, e.g. for a copy job or Import-sqmDatabaseLogins -InputPath &lt;that file&gt;.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -2120,7 +2367,7 @@ Import-sqmDatabaseLogins -InputPath &lt;copied directory&gt; picks the newest on
 	<span class="psdb-st-badge psdb-st-badge-sicherheit">Security</span>
 	</div>
 	<div class="psdb-st-func-desc">Grants an AD login temporary sysadmin rights for X days and revokes them automatically via a self-deleting SQL Agent job; failover-safe on all AlwaysOn replicas.</div>
-	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 4 examples</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 5 examples</div>
 	<div class="psdb-st-examples">
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login &#39;DOM\u.maier&#39; -Days 3 -TicketNumber &#39;INC0012345&#39;</div>
@@ -2136,6 +2383,11 @@ Import-sqmDatabaseLogins -InputPath &lt;copied directory&gt; picks the newest on
 	<div class="psdb-st-example-label">Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login &#39;DOM\u.maier&#39; -Days 2 -PrimaryOnly -WhatIf</div>
 	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login &#39;DOM\u.maier&#39; -Days 2 -PrimaryOnly -WhatIf
     # Zeigt nur, was passieren wuerde - nur auf SQL01, ohne Replicas.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login &#39;u.maier&#39; -AddCurrentDomain -Days 1 -TicketNumber &#39;INC0012346&#39;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login &#39;u.maier&#39; -AddCurrentDomain -Days 1 -TicketNumber &#39;INC0012346&#39;
+    # Login wird zu &#39;&lt;eigene Domaene&gt;\u.maier&#39;, die Domaene muss nicht angegeben werden.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Grant-sqmTemporarySysadmin -SqlInstance SQL01 -Login &#39;app_deploy&#39; -Role dbcreator -Days 1 -TicketNumber &#39;CHG9001&#39;</div>
@@ -2165,6 +2417,35 @@ Applies the previously exported Frontarena logins to TestSQL and repairs orphane
 
 For a scheduled job: applies the newest Frontarena export found in D:\Handover and then keeps only
 the three newest Frontarena exports there.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-installsqmdiscoveryrole">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Install-sqmDiscoveryRole</span>
+	<span class="psdb-st-badge psdb-st-badge-sicherheit">Security</span>
+	</div>
+	<div class="psdb-st-func-desc">Creates the role with read-only rights for a scan/inventory account of ServiceNow, Qualys or SCOM and optionally adds the service account to it.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Install-sqmDiscoveryRole -SqlInstance SQL01 -Product Qualys -LoginName &quot;CORP\QUALYS_SCAN&quot; -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Install-sqmDiscoveryRole -SqlInstance SQL01 -Product Qualys -LoginName &quot;CORP\QUALYS_SCAN&quot; -WhatIf
+
+    Shows what would be created and granted for the Qualys scan account.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Install-sqmDiscoveryRole -SqlInstance SQL01 -RoleName SCOM_HealthService -LoginName &quot;CORP\svc_scom_sql&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Install-sqmDiscoveryRole -SqlInstance SQL01 -RoleName SCOM_HealthService -LoginName &quot;CORP\svc_scom_sql&quot;
+
+    The role name selects the SCOM rights.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Install-sqmDiscoveryRole -SqlInstance SQL01 -Product Qualys -RoleName Scan_Compliance -LoginName &quot;CORP\QUALYS_SCAN&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Install-sqmDiscoveryRole -SqlInstance SQL01 -Product Qualys -RoleName Scan_Compliance -LoginName &quot;CORP\QUALYS_SCAN&quot;
+
+    Qualys rights under a free role name.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -2375,6 +2656,36 @@ the three newest Frontarena exports there.</pre><button class="psdb-st-copy-btn"
 	</div>
 	</div>
 
+	<div class="psdb-st-func-card" id="f-setsqmdiscoverywmiaccess">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Set-sqmDiscoveryWmiAccess</span>
+	<span class="psdb-st-badge psdb-st-badge-sicherheit">Security</span>
+	</div>
+	<div class="psdb-st-func-desc">Gives a discovery service account (ServiceNow) read-only WMI/DCOM access on SQL Server hosts.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmDiscoveryWmiAccess -Account &quot;CORP\svc_servicenow&quot; -ComputerName SQL01, SQL02</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmDiscoveryWmiAccess -Account &quot;CORP\svc_servicenow&quot; -ComputerName SQL01, SQL02
+
+    Check only: shows per host and namespace what is missing.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmDiscoveryWmiAccess -Account &quot;CORP\svc_servicenow&quot; -ComputerName SQL01 -Mode Apply -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmDiscoveryWmiAccess -Account &quot;CORP\svc_servicenow&quot; -ComputerName SQL01 -Mode Apply -WhatIf
+    Set-sqmDiscoveryWmiAccess -Account &quot;CORP\svc_servicenow&quot; -ComputerName SQL01 -Mode Apply
+
+    Dry run first, then set.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmDiscoveryWmiAccess -Account &quot;CORP\svc_servicenow&quot; -ComputerName SQL01 -Mode Remove</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmDiscoveryWmiAccess -Account &quot;CORP\svc_servicenow&quot; -ComputerName SQL01 -Mode Remove
+
+    Rollback.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
 	<div class="psdb-st-func-card" id="f-syncsqmdatabaselogins">
 	<div class="psdb-st-func-header">
 	<span class="psdb-st-func-name">Sync-sqmDatabaseLogins</span>
@@ -2399,7 +2710,7 @@ works if this session can reach both instances.</pre><button class="psdb-st-copy
 	<span class="psdb-st-badge psdb-st-badge-sicherheit">Security</span>
 	</div>
 	<div class="psdb-st-func-desc">Verifies that an inventory/discovery service account can actually read what it is supposed to read, across a list of SQL Server instances.</div>
-	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 4 examples</div>
 	<div class="psdb-st-examples">
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Test-sqmDiscoveryAccess -SqlInstance SQL01 -LoginName &quot;CORP\SVC-SNOW-DISCO&quot;</div>
@@ -2421,6 +2732,15 @@ works if this session can reach both instances.</pre><button class="psdb-st-copy
         -RequiredLevel Full
 
     Requires the account to also reach the DMVs (port, CPU/RAM, cluster and AG topology).</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmDiscoveryAccess -SqlInstance SQL01, SQL02 -LoginName &quot;CORP\svc_servicenow&quot; `</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmDiscoveryAccess -SqlInstance SQL01, SQL02 -LoginName &quot;CORP\svc_servicenow&quot; `
+        -ServerRole SNOWDISCO -RequiredLevel Full -CheckWmi
+
+    Verifies the setup done by Install-sqmDiscoveryRole and Set-sqmDiscoveryWmiAccess:
+    login, role membership, the role&#39;s own permissions (drift against the standard definition)
+    and the WMI/DCOM rights on the hosts.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -2740,6 +3060,29 @@ works if this session can reach both instances.</pre><button class="psdb-st-copy
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Get-sqmFileGrowthHistory -SqlInstance &quot;SQL01&quot; -HistoryDays 14 -OutputPath &quot;D:\Reports&quot;</div>
 	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmFileGrowthHistory -SqlInstance &quot;SQL01&quot; -HistoryDays 14 -OutputPath &quot;D:\Reports&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-getsqmmemorydump">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Get-sqmMemoryDump</span>
+	<span class="psdb-st-badge psdb-st-badge-diagnose">Diagnostics</span>
+	</div>
+	<div class="psdb-st-func-desc">Lists the SQL Server memory dumps of an instance and determines the cause where possible.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmMemoryDump -SqlInstance &quot;SQL01&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmMemoryDump -SqlInstance &quot;SQL01&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmMemoryDump -SqlInstance &quot;SQL01&quot; -Days 30 | Format-List FileName, CreationTime, SizeMB, Type, Reason, Hint</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmMemoryDump -SqlInstance &quot;SQL01&quot; -Days 30 | Format-List FileName, CreationTime, SizeMB, Type, Reason, Hint</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmMemoryDump -SqlInstance &quot;SQL01&quot; | Group-Object Type | Sort-Object Count -Descending</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmMemoryDump -SqlInstance &quot;SQL01&quot; | Group-Object Type | Sort-Object Count -Descending</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -3770,6 +4113,60 @@ New-sqmAgentCommandJob -SqlInstance &#39;SQL01&#39; -SqlCredential $cred -JobNam
 	</div>
 	</div>
 
+	<div class="psdb-st-func-card" id="f-setsqmtempdbfilecount">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Set-sqmTempDbFileCount</span>
+	<span class="psdb-st-badge psdb-st-badge-performance">Performance</span>
+	</div>
+	<div class="psdb-st-func-desc">Legt fehlende TempDB-Datendateien an, bis die gewuenschte Anzahl erreicht ist.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmTempDbFileCount -SqlInstance &quot;SQL01&quot; -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmTempDbFileCount -SqlInstance &quot;SQL01&quot; -WhatIf
+
+    Zeigt, welche Dateien angelegt wuerden.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmTempDbFileCount -SqlInstance &quot;SQL01&quot; -EqualizeSize</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmTempDbFileCount -SqlInstance &quot;SQL01&quot; -EqualizeSize
+
+    Legt fehlende Dateien an und gleicht alle Dateien in der Groesse an.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmTempDbFileCount -SqlInstance &quot;SQL01&quot; -FileCount 8 -Path &quot;T:\TempDB&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmTempDbFileCount -SqlInstance &quot;SQL01&quot; -FileCount 8 -Path &quot;T:\TempDB&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-setsqmtempdbfilesize">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Set-sqmTempDbFileSize</span>
+	<span class="psdb-st-badge psdb-st-badge-performance">Performance</span>
+	</div>
+	<div class="psdb-st-func-desc">Gleicht die Groesse aller TempDB-Datendateien an (Standard: groesste vorhandene Datei).</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmTempDbFileSize -SqlInstance &quot;SQL01&quot; -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmTempDbFileSize -SqlInstance &quot;SQL01&quot; -WhatIf
+
+    Zeigt, welche Dateien auf welche Groesse gebracht wuerden.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmTempDbFileSize -SqlInstance &quot;SQL01&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmTempDbFileSize -SqlInstance &quot;SQL01&quot;
+
+    Bringt alle TempDB-Datendateien auf die Groesse der groessten.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmTempDbFileSize -SqlInstance &quot;SQL01&quot; -TargetSizeMB 8192 -FileGrowthMB 512</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmTempDbFileSize -SqlInstance &quot;SQL01&quot; -TargetSizeMB 8192 -FileGrowthMB 512</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
 	</section>
 
 	<section class="psdb-st-section" id="cat-wartung">
@@ -3810,7 +4207,7 @@ New-sqmAgentCommandJob -SqlInstance &#39;SQL01&#39; -SqlCredential $cred -JobNam
 	<span class="psdb-st-badge psdb-st-badge-wartung">Maintenance</span>
 	</div>
 	<div class="psdb-st-func-desc">Brings one or more user databases to the house standard: orphaned users repaired, users without login removed, compatibility level raised to the server&#39;s level, TARGET_RECOVERY_TIME set to 60 seconds and the owner set to sa.</div>
-	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 4 examples</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 5 examples</div>
 	<div class="psdb-st-examples">
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label"># Show what would be changed on all user databases</div>
@@ -3826,6 +4223,11 @@ New-sqmAgentCommandJob -SqlInstance &#39;SQL01&#39; -SqlCredential $cred -JobNam
 	<div class="psdb-st-example-label"># Everything except the compatibility level (application not yet certified)</div>
 	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Everything except the compatibility level (application not yet certified)
     Invoke-sqmDatabaseStandardization -SqlInstance &#39;SQL01&#39; -Database &#39;App*&#39; -SkipCompatibilityLevel</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label"># Standard plus Accelerated Database Recovery for one database with long transactions</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    # Standard plus Accelerated Database Recovery for one database with long transactions
+    Invoke-sqmDatabaseStandardization -SqlInstance &#39;SQL01&#39; -Database &#39;ScomDW&#39; -EnableAcceleratedRecovery</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label"># Several instances, only failures</div>
@@ -4032,6 +4434,25 @@ Verschiebt Daten- und Logdateien auf getrennte Laufwerke und beendet dabei offen
 
 	<section class="psdb-st-section" id="cat-sql-konfiguration">
 	<h2 class="psdb-st-section-title">⚙️ SQL Configuration</h2>
+
+	<div class="psdb-st-func-card" id="f-comparesqmconfigbaseline">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Compare-sqmConfigBaseline</span>
+	<span class="psdb-st-badge psdb-st-badge-konfiguration">SQL Config</span>
+	</div>
+	<div class="psdb-st-func-desc">Checks an instance (or a second baseline) against a baseline saved with Save-sqmConfigBaseline.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 2 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Compare-sqmConfigBaseline -BaselinePath &quot;D:\Baselines\ConfigBaseline_SQL01_v15_20261101_090000.json&quot; -SqlInstance &quot;SQL02&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Compare-sqmConfigBaseline -BaselinePath &quot;D:\Baselines\ConfigBaseline_SQL01_v15_20261101_090000.json&quot; -SqlInstance &quot;SQL02&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Compare-sqmConfigBaseline -BaselinePath $vorPatch -ComparePath $nachPatch -NoOpen</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Compare-sqmConfigBaseline -BaselinePath $vorPatch -ComparePath $nachPatch -NoOpen</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
 
 	<div class="psdb-st-func-card" id="f-comparesqmserverconfiguration">
 	<div class="psdb-st-func-header">
@@ -4249,6 +4670,26 @@ Invoke-sqmSetDatabaseRecoveryMode -Database &quot;SalesDB&quot; -RecoveryMode Si
 	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Repair-sqmServerName -SqlInstance &#39;SQL01&#39; -Force -Confirm:$false
 
     Erzwingt die Umbenennung auch wenn AG-/Replikations-/Cluster-Referenzen erkannt wurden.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-savesqmconfigbaseline">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Save-sqmConfigBaseline</span>
+	<span class="psdb-st-badge psdb-st-badge-konfiguration">SQL Config</span>
+	</div>
+	<div class="psdb-st-func-desc">Saves all configuration options and global trace flags of an instance as a baseline (JSON).</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 2 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Save-sqmConfigBaseline -SqlInstance &quot;SQL01&quot; -Label &quot;Standard 2019&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Save-sqmConfigBaseline -SqlInstance &quot;SQL01&quot; -Label &quot;Standard 2019&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">$b = Save-sqmConfigBaseline -SqlInstance &quot;SQL01&quot; -OutputPath &quot;D:\Baselines&quot;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    $b = Save-sqmConfigBaseline -SqlInstance &quot;SQL01&quot; -OutputPath &quot;D:\Baselines&quot;
+    Compare-sqmConfigBaseline -BaselinePath $b.BaselinePath -SqlInstance &quot;SQL02&quot;</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -4579,6 +5020,35 @@ Export-sqmServerConfiguration -SqlInstance &quot;SQL01&quot; `
 	</div>
 	</div>
 
+	<div class="psdb-st-func-card" id="f-getsqmproviderinventory">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Get-sqmProviderInventory</span>
+	<span class="psdb-st-badge psdb-st-badge-inventar">Inventory</span>
+	</div>
+	<div class="psdb-st-func-desc">Collects an inventory of the local server (OS, hardware, disks, SQL Server, databases, backups, security) and writes ONE self-contained HTML file with a built-in viewer.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 4 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmProviderInventory -OutputPath D:\Inventory</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -OutputPath D:\Inventory</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmProviderInventory -SqlInstance SQLCL01 -Application &quot;SAP|DWH&quot; -ParentGroup &quot;Finance&quot; -IncludeAgentJobs -NoOpen</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -SqlInstance SQLCL01 -Application &quot;SAP|DWH&quot; -ParentGroup &quot;Finance&quot; -IncludeAgentJobs -NoOpen</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmProviderInventory -AllReplicas $false</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -AllReplicas $false
+    On an AlwaysOn node: scan only this computer, not the partner replicas.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmProviderInventory -HideDatabaseOwner</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -HideDatabaseOwner
+    The sa login is renamed: every database owner appears as &#39;sa&#39;, the real name stays hidden.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
 	<div class="psdb-st-func-card" id="f-invokesqmconfigrollback">
 	<div class="psdb-st-func-header">
 	<span class="psdb-st-func-name">Invoke-sqmConfigRollback</span>
@@ -4845,6 +5315,35 @@ Invoke-sqmConfigRollback -SqlInstance &quot;SQL01&quot; `
     Get-sqmTlsStatus -ComputerName &quot;SQL01&quot; -Credential $cred | Where-Object Status -ne &quot;OK&quot;
 
     Audits SQL01 with explicit credentials and filters for non-OK results.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-getsqmunencryptedconnection">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Get-sqmUnencryptedConnection</span>
+	<span class="psdb-st-badge psdb-st-badge-konfiguration">TLS</span>
+	</div>
+	<div class="psdb-st-func-desc">Finds unencrypted connections to SQL Server and the instances that accept them.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmUnencryptedConnection -SqlInstance SQL01</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmUnencryptedConnection -SqlInstance SQL01
+
+    Zeigt, wer sich gerade unverschluesselt mit SQL01 verbindet, und ob SQL01 das zulaesst.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmUnencryptedConnection -SqlInstance SQL01, SQL02 -InstanceSummary | Where-Object AcceptsUnencrypted</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmUnencryptedConnection -SqlInstance SQL01, SQL02 -InstanceSummary | Where-Object AcceptsUnencrypted
+
+    Nur die Instanzen, die unverschluesselte Verbindungen annehmen.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Get-sqmUnencryptedConnection -SqlInstance SQL01 -NoOpen | Group-Object ProgramName | Sort-Object Count -Descending</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmUnencryptedConnection -SqlInstance SQL01 -NoOpen | Group-Object ProgramName | Sort-Object Count -Descending
+
+    Welche Anwendungen verbinden unverschluesselt?</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -5966,8 +6465,12 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Add-sqmDatabaseToDistributedAg</td><td>Adds a database to a Distributed AlwaysOn Availability Group.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Compare-sqmAlwaysOnLogins</td><td>Compares the logins of all replicas in an AlwaysOn availability group.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Compare-sqmAlwaysOnRoles</td><td>Compares the server role memberships of all replicas in an AlwaysOn availability group.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Compare-sqmConfigBaseline</td><td>Checks an instance (or a second baseline) against a baseline saved with Save-sqmConfigBaseline.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Compare-sqmServerConfiguration</td><td>Compares important configuration settings between two SQL Server instances.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Complete-sqmListenerMigration</td><td>Completes listener migration after cluster team recreates the listener resource.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Copy-sqmBackupFile</td><td>Copies the newest backup file of an Ola backup folder from one of the two AG nodes to a target, optionally under another name.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Copy-sqmBackupToAgPeer</td><td>Kopiert Backup-Dateien aus einem lokalen Verzeichnis auf denselben Pfad der anderen Always-On-Replikate.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Copy-sqmBackupToArchive</td><td>Copies the last full backups of a month or year (month-end/year-end backups) to an archive folder.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Copy-sqmLogins</td><td>Copies logins from a source SQL Server instance to a target instance.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Copy-sqmNTFSPermissions</td><td>Copies NTFS permissions (ACLs) from a source path to a destination path.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Copy-sqmToCentralPath</td><td>Copies one or more files to the configured CentralPath.</td></tr>
@@ -6023,12 +6526,14 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Get-sqmLoginSettings</td><td>Lists all logins with their default database and language setting.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmLongRunningQueries</td><td>Identifies long-running queries on a SQL Server instance.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmMasterDbCustomObjects</td><td>Finds tables, views, procedures, and functions in the master database that were not Microsoft-shipped and are not on the configured whitelist of expected maintenance tooling.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Get-sqmMemoryDump</td><td>Lists the SQL Server memory dumps of an instance and determines the cause where possible.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmMissingIndexes</td><td>Retrieves missing index recommendations from the SQL Server DMV cache.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmOperationStatus</td><td>Displays progress and estimated remaining time for active backup, restore and AutoSeed operations.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmOrphanedFiles</td><td>Finds MDF/LDF/NDF database files that are not assigned to any database.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmPerfCounters</td><td>Reads SQL Server performance counters from sys.dm_os_performance_counters.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmPlanCacheReport</td><td>Lists the most expensive queries in the plan cache (top N by CPU, duration, reads and more), flags typical plan problems and optionally exports the execution plans as .sqlplan files.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmPlanInsights</td><td>Parses SQL Server ShowPlan XML (.sqlplan / .xml) and outputs advanced performance insights.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Get-sqmProviderInventory</td><td>Collects an inventory of the local server (OS, hardware, disks, SQL Server, databases, backups, security) and writes ONE self-contained HTML file with a built-in viewer.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmServerHardwareReport</td><td>Creates an HTML hardware configuration report for one or more servers.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmServerSetting</td><td>Reads one or all server properties from a SQL Server instance.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmServersFromOU</td><td>Queries Active Directory (ADSI, no module required) for all computers in a named OU and returns pipeable objects with SqlInstance property.</td></tr>
@@ -6043,6 +6548,7 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Get-sqmTempDbRecommendation</td><td>Analyzes the TempDB configuration and provides optimization recommendations.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmTlsStatus</td><td>Audits TLS/SSL configuration and certificate status for all SQL Server instances on one or more computers.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmTsmConfiguration</td><td>Reads and displays the IBM Spectrum Protect (TSM) client configuration.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Get-sqmUnencryptedConnection</td><td>Finds unencrypted connections to SQL Server and the instances that accept them.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmWaitStatistics</td><td>Reads and analyzes SQL Server wait statistics from sys.dm_os_wait_stats.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Get-sqmWhoIsActive</td><td>Shows currently active/blocked SQL Server sessions, similar to Adam Machanic&#39;s sp_whoisactive - optionally repeated every X seconds like a live monitor.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Grant-sqmTemporarySysadmin</td><td>Grants an AD login temporary sysadmin rights for X days and revokes them automatically via a self-deleting SQL Agent job; failover-safe on all AlwaysOn replicas.</td></tr>
@@ -6054,6 +6560,7 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Install-sqmCertificate</td><td>Imports a certificate file (.pfx or .cer) into the Windows certificate store.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Install-sqmCertificateToStore</td><td>Imports a certificate into a specified Windows certificate store.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Install-sqmDb2Driver</td><td>Installs the IBM DB2 ODBC/CLI driver.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Install-sqmDiscoveryRole</td><td>Creates the role with read-only rights for a scan/inventory account of ServiceNow, Qualys or SCOM and optionally adds the service account to it.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Install-sqmJdbcDriver</td><td>Installs the Microsoft JDBC Driver for SQL Server.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Install-sqmOdbcDriver</td><td>Installs the Microsoft ODBC Driver for SQL Server.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Install-sqmOlaMaintenanceSolution</td><td>Installs or updates Ola Hallengren's Maintenance Solution on a SQL Server instance.</td></tr>
@@ -6100,8 +6607,8 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Move-sqmDatabaseFile</td><td>Moves database files (MDF/NDF/LDF) to another drive or directory, including tempdb.</td></tr>
 	<tr><td class="psdb-st-ov-fn">New-sqmAgentCommandJob</td><td>Creates or extends a SQL Server Agent job that runs one or more sqmSQLTool functions as CmdExec steps, with parameters passed via a generic, reusable wrapper (no PowerShell-source string- building of parameter values).</td></tr>
 	<tr><td class="psdb-st-ov-fn">New-sqmAgentProxy</td><td>Creates a SQL Server credential and a SQL Agent proxy and links them together.</td></tr>
-	<tr><td class="psdb-st-ov-fn">New-sqmAlwaysOnRepairJob</td><td>Creates a SQL Server Agent job that regularly runs Repair-sqmAlwaysOnDatabases.</td></tr>
 	<tr><td class="psdb-st-ov-fn">New-sqmAlwaysOnLoginSyncJob</td><td>Creates a SQL Agent job to automatically synchronize logins in an AlwaysOn Availability Group.</td></tr>
+	<tr><td class="psdb-st-ov-fn">New-sqmAlwaysOnRepairJob</td><td>Creates a SQL Server Agent job that regularly runs Repair-sqmAlwaysOnDatabases.</td></tr>
 	<tr><td class="psdb-st-ov-fn">New-sqmAvailabilityGroup</td><td>Creates an AlwaysOn Availability Group on an existing Windows Server Failover Cluster (WSFC).</td></tr>
 	<tr><td class="psdb-st-ov-fn">New-sqmBackupMaintenanceJob</td><td>Creates a SQL Agent job with two steps that implement the full dynamic backup maintenance workflow.</td></tr>
 	<tr><td class="psdb-st-ov-fn">New-sqmCertificateRequest</td><td>Creates a new certificate signing request (CSR) for SQL Server TLS.</td></tr>
@@ -6126,9 +6633,12 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Repair-sqmServerName</td><td>Corrects the SQL Server registered server name (@@SERVERNAME) after a Windows hostname/FQDN rename, with guard checks for clustering, AlwaysOn AG membership and replication.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Repair-sqmSsasSerializeError</td><td>Fixes the SSAS internal error &quot;pcserialize.cpp, line 1535, function &#39;ASDatabase::Serialize&#39;&quot; that blocks XMLA database deployment.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Restore-sqmSysadminAccess</td><td>Emergency recovery of sysadmin access when no working sysadmin login exists anymore (complete DBA lockout), via single-user mode.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Restore-sqmTableFromBackup</td><td>Restores single tables from a database backup as copies (for example dbo.Orders_restore_20261201) into a database, without touching the original tables.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Save-sqmConfigBaseline</td><td>Saves all configuration options and global trace flags of an instance as a baseline (JSON).</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmBackupExcludePermission</td><td>Grants SELECT, INSERT, and UPDATE permissions on master.dbo.sqm_BackupExclude to a login.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmConfig</td><td>Sets one or more configuration values for the MSSQLTools module.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmDatabaseOwner</td><td>Sets the owner of one or more databases to a uniform login.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Set-sqmDiscoveryWmiAccess</td><td>Gives a discovery service account (ServiceNow) read-only WMI/DCOM access on SQL Server hosts.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmMaxDop</td><td>Sets MAXDOP (max degree of parallelism) to the recommended (or an explicit) value, and optionally the matching &quot;cost threshold for parallelism&quot;.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmMaxMemory</td><td>Sets SQL Server &quot;max server memory (MB)&quot; to the recommended (or an explicit) value.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmSqlPolicyState</td><td>Enables or disables a single Policy-Based Management policy on a SQL Server instance.</td></tr>
@@ -6137,7 +6647,10 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Set-sqmSsrsConfiguration</td><td>Configures SQL Server Reporting Services (SSRS) fully automatically.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmSsrsHttpsCertificate</td><td>Binds a Windows certificate to SSRS or Power BI Report Server for HTTPS access.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Set-sqmTcpPort</td><td>Configures the TCP port of a SQL Server instance via the registry.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Set-sqmTempDbFileCount</td><td>Legt fehlende TempDB-Datendateien an, bis die gewuenschte Anzahl erreicht ist.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Set-sqmTempDbFileSize</td><td>Gleicht die Groesse aller TempDB-Datendateien an (Standard: groesste vorhandene Datei).</td></tr>
 	<tr><td class="psdb-st-ov-fn">Show-sqmBackupExcludeForm</td><td>WinForms dialog for viewing and editing master.dbo.sqm_BackupExclude — toggle IsActive, edit Reason, orphaned entries highlighted.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Show-sqmDistributedAgGui</td><td>Wizard (GUI) for migrating an AlwaysOn AG to a new AlwaysOn cluster via Distributed AG.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Show-sqmToolGui</td><td>WinForms GUI listing all sqmSQLTool functions grouped by category (category-map.ps1) with auto-generated input fields, live preview, and direct execution.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Show-sqmWhoIsActiveMonitor</td><td>Live monitor for Get-sqmWhoIsActive: shows sessions in an auto-refreshing grid instead of console/CSV/HTML output.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Stop-sqmSqlProcess</td><td>Kills one or more SQL Server sessions (SPIDs) and optionally notifies the owner with a network message.</td></tr>
@@ -6149,6 +6662,7 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Test-sqmBackupStatus</td><td>Backup control: checks per database whether the last Full/Diff/Log backups are recent enough, honouring the exclusions in master.dbo.sqm_BackupExclude.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmCostThreshold</td><td>Checks whether Cost Threshold for Parallelism is set to the recommended value.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmDiscoveryAccess</td><td>Verifies that an inventory/discovery service account can actually read what it is supposed to read, across a list of SQL Server instances.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Test-sqmDistributedAgMigrationPrerequisite</td><td>Checks all prerequisites for migrating an AlwaysOn AG to a new cluster via Distributed AG.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmDistributedAgReadiness</td><td>Tests Distributed AlwaysOn AG readiness for failover.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmDriverInstalled</td><td>Checks whether a JDBC, ODBC or DB2 driver is installed on the system.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmLoginGroupAccess</td><td>Diagnoses why a user cannot log in when logins are provisioned as AD groups.</td></tr>
@@ -6159,6 +6673,8 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Test-sqmSqlInstanceInstalled</td><td>Checks whether a SQL Server instance is installed on the local system.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmSsasDirectoryPermissions</td><td>Checks and corrects NTFS permissions for SSAS directories (Data, Log, Temp, Backup).</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmSSISPackageCompatibility</td><td>Validates SSIS package compatibility for SQL Server upgrades (2016 - 2025).</td></tr>
+	<tr><td class="psdb-st-ov-fn">Test-sqmTdpBackup</td><td>Checks the TDP (IBM Spectrum Protect for SQL) backup solution end to end and reports every problem it can find, with a hint how to fix it.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Test-sqmTdpConfiguration</td><td>Checks the configuration and the logs of the TDP (IBM Spectrum Protect for SQL) backup solution without any SQL Server access and gives a fix hint for every problem found.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmTempDbFileCount</td><td>Checks whether the number of tempdb data files matches the recommended count for the CPU cores.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmTsmConnection</td><td>Tests the connection to an IBM Spectrum Protect (TSM) server using dsmadmc.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Uninstall-sqmDb2Driver</td><td>Uninstalls the IBM DB2 ODBC/CLI driver.</td></tr>

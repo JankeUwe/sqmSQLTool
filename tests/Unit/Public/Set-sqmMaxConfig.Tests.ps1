@@ -55,7 +55,8 @@ Describe 'Set-sqmMaxDop' {
     Context 'Ausfuehrung (gemockt)' {
         BeforeAll {
             Mock -ModuleName sqmSQLTool Invoke-sqmLogging { }
-            Mock -ModuleName sqmSQLTool Get-WmiObject { [PSCustomObject]@{ NumberOfLogicalProcessors = 4 } }
+            # Seit 1.9.214.0 kommen die CPUs von der Zielinstanz (sys.dm_os_sys_info), nicht per WMI lokal.
+            Mock -ModuleName sqmSQLTool Invoke-DbaQuery { [PSCustomObject]@{ Cpu = 4 } } -ParameterFilter { $Query -like '*dm_os_sys_info*' }
             Mock -ModuleName sqmSQLTool Get-DbaSpConfigure { [PSCustomObject]@{ RunningValue = 0 } }
             Mock -ModuleName sqmSQLTool Set-DbaSpConfigure { }
         }

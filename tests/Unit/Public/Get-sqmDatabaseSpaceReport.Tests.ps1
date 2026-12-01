@@ -96,8 +96,12 @@ Describe 'Get-sqmDatabaseSpaceReport' {
         }
 
         It 'schreibt CSV+HTML ohne explizites -OutputPath in den Default-Ordner' {
-            $r = Get-sqmDatabaseSpaceReport -SqlInstance 'TESTSERVER'
-            $r.CsvFile | Should -BeLike 'C:\System\WinSrvLog\MSSQL\DatabaseSpaceReport\*'
+            # Seit 1.9.209.0 kommt der Standardordner aus Get-sqmDefaultOutputPath (<SQL-Laufwerk>\sqm\Output
+            # oder config OutputPath). Gemockt, damit der Test nicht vom Rechner abhaengt und nichts ausserhalb
+            # des Testordners schreibt; geprueft wird die Regel <Standardordner>\DatabaseSpaceReport.
+            Mock -ModuleName sqmSQLTool Get-sqmDefaultOutputPath { $script:TestDir }
+            $r = Get-sqmDatabaseSpaceReport -SqlInstance 'TESTSERVER' -NoOpen
+            $r.CsvFile | Should -BeLike (Join-Path $script:TestDir 'DatabaseSpaceReport\*')
             Test-Path $r.CsvFile | Should -Be $true
         }
     }

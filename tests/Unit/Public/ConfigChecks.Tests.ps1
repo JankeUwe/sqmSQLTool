@@ -160,8 +160,9 @@ Describe 'Test-sqmTempDbFileCount' {
         function script:New-FakeSmoServer {
             param([int]$Cores, [int]$DataFiles)
             $files = 1..$DataFiles | ForEach-Object { [pscustomobject]@{ UsedSpace = 1024 } }
+            # SMO liefert Server.Processors als Zahl, nicht als Collection (siehe 1.9.213.0).
             [pscustomobject]@{
-                Processors = @(1..$Cores | ForEach-Object { [pscustomobject]@{} })
+                Processors = $Cores
                 Databases  = @{ tempdb = [pscustomobject]@{ FileGroups = @([pscustomobject]@{ Files = $files }) } }
             }
         }
