@@ -119,4 +119,48 @@ Describe 'Get-sqmRestoreChainFromReplica' {
 			}
 		}
 	}
+
+	Context '-RestoreTime (Restore-sqmTableFromBackup)' {
+		BeforeAll {
+			function global:New-TimedRow($Type, $Start, $End, $Path, $First, $Last, $Checkpoint = 0, $DiffBase = 0)
+			{
+				$row = New-Row $Type $Start $Path $First $Last $Checkpoint $DiffBase
+				$row | Add-Member -NotePropertyName End -NotePropertyValue ([datetime]$End)
+				$row
+			}
+		}
+
+		It 'waehlt Full/Diff vor dem Zeitpunkt und endet mit dem Log, das ihn enthaelt' {
+			InModuleScope sqmSQLTool {
+				Mock Invoke-sqmLogging { }
+				Mock Get-sqmDatabaseAgMembership { [PSCustomObject]@{ HadrEnabled = $false; IsAgDatabase = $false; AvailabilityGroupName = $null; PrimaryReplica = $null } }
+				Mock Get-DbaDbBackupHistory {
+					@(
+						(New-TimedRow 'Full' '2026-11-01 00:00' '2026-11-01 00:10' 'D:\f1.bak' 100 200 200)
+						(New-TimedRow 'Differential' '2026-11-01 12:00' '2026-11-01 12:05' 'D:\d1.bak' 210 300 300 200)
+						(New-TimedRow 'Log' '2026-11-01 13:00' '2026-11-01 13:01' 'D:\l1.trn' 250 400)
+						(New-TimedRow 'Log' '2026-11-01 14:00' '2026-11-01 14:01' 'D:\l2.trn' 400 500)
+						(New-TimedRow 'Log' '2026-11-01 15:00' '2026-11-01 15:01' 'D:\l3.trn' 500 600)
+						(New-TimedRow 'Full' '2026-11-02 00:00' '2026-11-02 00:10' 'D:\f2.bak' 650 700 700)
+					)
+				}
+
+				$r = Get-sqmRestoreChainFromReplica -SqlInstance 'SQL01' -Database 'Arena' -RestoreTime ([datetime]'2026-11-01 13:30')
+				$r.Files | Should -Be @('D:\f1.bak', 'D:\d1.bak', 'D:\l1.trn', 'D:\l2.trn')
+				# ganze Historie, nicht nur die letzte Kette
+				Should -Invoke Get-DbaDbBackupHistory -Times 1 -Exactly -ParameterFilter { -not $Last }
+			}
+		}
+
+		It 'wirft, wenn kein Full vor dem Zeitpunkt fertig war' {
+			InModuleScope sqmSQLTool {
+				Mock Invoke-sqmLogging { }
+				Mock Get-sqmDatabaseAgMembership { [PSCustomObject]@{ HadrEnabled = $false; IsAgDatabase = $false; AvailabilityGroupName = $null; PrimaryReplica = $null } }
+				Mock Get-DbaDbBackupHistory { @((New-TimedRow 'Full' '2026-11-02 00:00' '2026-11-02 00:10' 'D:\f.bak' 100 200 200)) }
+
+				{ Get-sqmRestoreChainFromReplica -SqlInstance 'SQL01' -Database 'Arena' -RestoreTime ([datetime]'2026-11-01 13:30') } |
+					Should -Throw -ExpectedMessage '*kein Full-Backup, das vor 2026-11-01 13:30:00 fertig war*'
+			}
+		}
+	}
 }

@@ -33,6 +33,12 @@
 .PARAMETER SqlCredential
     Optionales PSCredential.
 
+.PARAMETER RestoreTime
+    Optional (seit 1.9.244.0, fuer Restore-sqmTableFromBackup): Kette fuer einen Zeitpunkt statt fuer
+    den neuesten Stand. Dann wird die ganze Historie gelesen (nicht nur -Last), das Full und das Diff
+    sind die neuesten, die vor RestoreTime fertig waren, und die Logs reichen bis einschliesslich des
+    ersten Logs, das nach RestoreTime endet. Ohne den Parameter bleibt das Verhalten unveraendert.
+
 .OUTPUTS
     PSCustomObject mit Files (string[] in Restore-Reihenfolge), Items (Detailzeilen mit Typ, Replikat,
     Startzeit, Pfad), WorkInstance, Replicas.
@@ -50,10 +56,13 @@ function Get-sqmRestoreChainFromReplica
 		[Parameter(Mandatory = $true)]
 		[string]$Database,
 		[Parameter(Mandatory = $false)]
-		[System.Management.Automation.PSCredential]$SqlCredential
+		[System.Management.Automation.PSCredential]$SqlCredential,
+		[Parameter(Mandatory = $false)]
+		[Nullable[datetime]]$RestoreTime
 	)
 
 	$functionName = $MyInvocation.MyCommand.Name
+	$hasRestoreTime = ($null -ne $RestoreTime)
 	$shortName = { param ($n) ($n -split '[.\\]')[0] }
 	$toDecimal = { param ($v) [decimal]::Parse(([string]$v), [System.Globalization.CultureInfo]::InvariantCulture) }
 
@@ -92,8 +101,17 @@ function Get-sqmRestoreChainFromReplica
 		$queryInstance = if ($isEntry) { $SqlInstance } else { $replica }
 		try
 		{
-			$hist = @(Get-DbaDbBackupHistory -SqlInstance $queryInstance -SqlCredential $SqlCredential -Database $Database `
-					-Last -IncludeCopyOnly -EnableException -ErrorAction Stop)
+			if ($hasRestoreTime)
+			{
+				# Fuer einen Zeitpunkt reicht die letzte Kette nicht: das passende Full kann aelter sein.
+				$hist = @(Get-DbaDbBackupHistory -SqlInstance $queryInstance -SqlCredential $SqlCredential -Database $Database `
+						-IncludeCopyOnly -EnableException -ErrorAction Stop)
+			}
+			else
+			{
+				$hist = @(Get-DbaDbBackupHistory -SqlInstance $queryInstance -SqlCredential $SqlCredential -Database $Database `
+						-Last -IncludeCopyOnly -EnableException -ErrorAction Stop)
+			}
 		}
 		catch
 		{
@@ -123,9 +141,15 @@ function Get-sqmRestoreChainFromReplica
 	}
 
 	# ---- 3. Kette bauen ----
-	$fullRow = $rows | Where-Object { $_.Type -eq 'Full' } | Sort-Object Start, { & $toDecimal $_.CheckpointLsn } -Descending | Select-Object -First 1
+	$fullCandidates = $rows | Where-Object { $_.Type -eq 'Full' }
+	if ($hasRestoreTime) { $fullCandidates = $fullCandidates | Where-Object { $_.End -le $RestoreTime } }
+	$fullRow = $fullCandidates | Sort-Object Start, { & $toDecimal $_.CheckpointLsn } -Descending | Select-Object -First 1
 	if (-not $fullRow)
 	{
+		if ($hasRestoreTime)
+		{
+			throw "In der Backup-Historie von '$Database' (Replikate: $($replicas -join ', ')) gibt es kein Full-Backup, das vor $($RestoreTime.ToString('yyyy-MM-dd HH:mm:ss')) fertig war."
+		}
 		throw "In der Backup-Historie von '$Database' (Replikate: $($replicas -join ', ')) gibt es kein Full-Backup - -BackupFile oder -BackupFiles muss explizit angegeben werden."
 	}
 	$chain = [System.Collections.Generic.List[object]]::new()
@@ -133,7 +157,8 @@ function Get-sqmRestoreChainFromReplica
 	$fullCheckpoint = & $toDecimal $fullRow.CheckpointLsn
 	$baseLast = & $toDecimal $fullRow.LastLsn
 
-	$diffRow = $rows | Where-Object { $_.Type -eq 'Differential' -and (& $toDecimal $_.DatabaseBackupLsn) -eq $fullCheckpoint } |
+	$diffRow = $rows | Where-Object { $_.Type -eq 'Differential' -and (& $toDecimal $_.DatabaseBackupLsn) -eq $fullCheckpoint -and
+			(-not $hasRestoreTime -or $_.End -le $RestoreTime) } |
 		Sort-Object Start -Descending | Select-Object -First 1
 	if ($diffRow)
 	{
@@ -159,6 +184,8 @@ function Get-sqmRestoreChainFromReplica
 		$seenFirst[$key] = $true
 		$chain.Add($log)
 		$expectedLast = & $toDecimal $log.LastLsn
+		# Mit Zeitpunkt: das erste Log, das danach endet, enthaelt ihn; weitere Logs braucht es nicht.
+		if ($hasRestoreTime -and $log.End -ge $RestoreTime) { break }
 	}
 
 	$files = [System.Collections.Generic.List[string]]::new()

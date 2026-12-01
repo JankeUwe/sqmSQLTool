@@ -1,5 +1,26 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.244.0] - 2026-12-01
+
+### Neue Funktion: Restore-sqmTableFromBackup holt einzelne Tabellen aus dem Backup
+
+SQL Server kann keine einzelne Tabelle aus einem Backup wiederherstellen. Bisher hiess das: Kopie der Datenbank von Hand restoren, Tabelle umkopieren, Kopie loeschen. `Restore-sqmTableFromBackup` macht das in einem Aufruf: Backup-Kette fuer den gewuenschten Zeitpunkt ermitteln (aus der msdb, bei AlwaysOn ueber alle Replikate, oder aus `-BackupPath`), als temporaere Kopie `<Datenbank>_sqmTR_<Zeitstempel>` auf derselben Instanz wiederherstellen (mit `STOPAT` bei `-RestoreTime`), jede Tabelle per `SELECT INTO` als `<Tabelle>_restore_<yyyyMMdd>` in die Zieldatenbank kopieren und die Kopie wieder loeschen. Die Originaltabelle wird nie angefasst.
+
+```powershell
+Restore-sqmTableFromBackup -SqlInstance SQL01 -Database Shop -Table dbo.Orders, dbo.OrderLines `
+    -RestoreTime '2026-11-30 07:45' -IncludeIndexes
+```
+
+- **Partial Restore:** Bei Recovery-Modell FULL/BULK_LOGGED und mehreren Filegroups werden nur PRIMARY und die Filegroups der Tabellen restauriert (`RESTORE ... WITH PARTIAL`), das spart Zeit und Platz. Die Filegroups kommen aus der aktuellen Datenbank; fehlt eine Tabelle dort (gedroppt), wird voll restauriert. Unter SIMPLE verlangt SQL Server alle Filegroups, dann ebenfalls voll. Schlaegt der Partial Restore fehl, folgt automatisch der volle. `-NoPartialRestore` erzwingt den vollen Restore.
+- **Alles, was SQL Server restauriert:** komprimierte, gestreifte und angehaengte Backup-Sets, Backup-Verschluesselung, TDE (die Instanz hat das Zertifikat), URL-Backups.
+- **Sicherheit:** Eine vorhandene Zieltabelle wird nie ueberschrieben, ausser sie wurde von dieser Funktion angelegt (Extended Property `sqmTableRestore`) und `-Force` ist gesetzt. Vor dem Loeschen der Kopie wird geprueft, dass keine ihrer Dateien von einer anderen Datenbank benutzt wird; sonst bleibt sie stehen und es gibt eine Warnung. Vor dem Restore wird der freie Platz je Laufwerk gegen die Dateigroessen aus dem Backup geprueft (`-SkipSpaceCheck`).
+- **Optionen:** `-TargetDatabase`, `-TargetSchema`, `-Suffix` (Datumsformat in `{}`), `-IncludeIndexes` (Primaerschluessel, Unique Constraints, Rowstore-Indizes inkl. Filter und INCLUDE), `-DataPath`/`-LogPath` fuer die Kopie, `-KeepCopy`, `-SqlCredential`, `-WhatIf` zeigt Kette, Restore-Art und Zielnamen ohne Restore.
+- **Nicht kopiert:** Fremdschluessel, Check- und Default-Constraints, Trigger, Rechte, Columnstore-/XML-/Spatial-Indizes. Berechnete Spalten werden zu normalen Spalten mit ihren Werten.
+
+Der private Helfer `Get-sqmRestoreChainFromReplica` hat dafuer den optionalen Parameter `-RestoreTime` bekommen (Full und Diff vor dem Zeitpunkt, Logs bis einschliesslich des Logs, das ihn enthaelt). Ohne den Parameter ist das Verhalten fuer `Invoke-sqmRestoreDatabase` unveraendert.
+
+Geprueft: 9 neue Unit-Tests fuer die Funktion und 2 fuer den Helfer, alle Tests der beiden Dateien und die Vertrags- und Restore-Tests gruen. Live unter Windows PowerShell 5.1 gegen DEV01 (SQL 2022) mit einer Testdatenbank aus drei Filegroups, Kette aus gestreiftem komprimiertem Full, Diff und drei Logs: neuester Stand als Partial Restore (PRIMARY + FG_A, 64-MB-Filegroup ausgelassen) mit Diff und Logs, 503 Zeilen, PK/Unique/gefilterter Index angelegt; Zeitpunkt vor einem DELETE und einem DROP TABLE liefert 1003 Zeilen und die gedroppte Tabelle mit 50 Zeilen (voller Restore); Tabellenname mit `]`; zweiter Lauf ohne `-Force` abgelehnt, mit `-Force` ersetzt; fremde Tabelle als Ziel abgelehnt; `-BackupPath` mit Ordner, `-WhatIf` und andere Zieldatenbank; unbekannte Tabelle und fehlendes Schema als Fehler. TDE-Datenbank (SIMPLE, komprimiertes Backup) restauriert, mit Hinweis auf den tatsaechlichen Stand. Nach jedem Lauf keine Kopie uebrig, die Originaldatenbank unveraendert. Nicht geprueft: AlwaysOn (Arbeit auf der Primary), der automatische Wechsel von Partial auf Voll nach einem Fehler, URL-Backups, SQL Server vor 2017 (Platzpruefung ueber `xp_fixeddrives`).
+
 ## [1.9.243.0] - 2026-11-30
 
 ### Erweitert: Get-sqmProviderInventory kann den Datenbankeigentuemer verbergen (-HideDatabaseOwner)

@@ -17,7 +17,7 @@
 	RootModule			   = 'sqmSQLTool.psm1'
 	
 	# Version number of this module.
-	ModuleVersion		   = '1.9.243.0'
+	ModuleVersion		   = '1.9.244.0'
 	
 	# ID used to uniquely identify this module
 	GUID				   = 'c4b10ba2-aee2-4d8d-ad86-a6e97c346ba6'
@@ -249,6 +249,7 @@
 		'Repair-sqmServerName',
 		'Repair-sqmSsasSerializeError',
 		'Restore-sqmSysadminAccess',
+		'Restore-sqmTableFromBackup',
 		'Save-sqmConfigBaseline',
 		'Set-sqmBackupExcludePermission',
 		'Set-sqmConfig',
