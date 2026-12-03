@@ -642,6 +642,9 @@
 		{
 			if ($common -contains $p.Name) { continue }
 			if ($p.Name -in @('WhatIf', 'Confirm')) { continue }
+			# [Parameter(DontShow)]: nur fuer alte Aufrufe erhalten (z.B. -IncludeAgentJobs neben
+			# -SkipAgentJobs), im Formular waeren beide Felder widerspruechlich.
+			if (@($p.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.DontShow }).Count -gt 0) { continue }
 
 			# Mandatory-ness must be judged per ParameterSet, not "mandatory in ANY attribute" -
 			# a parameter that's only Mandatory within ONE set (e.g. BackupFile in 'SingleFile'

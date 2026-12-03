@@ -1,5 +1,13 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.247.0] - 2026-12-03
+
+### Korrektur: Provider-Inventar zeigt in der GUI nur noch -SkipAgentJobs
+
+Seit 1.9.246.0 zeigte das GUI-Formular von `Get-sqmProviderInventory` beide Schalter, `IncludeAgentJobs` und `SkipAgentJobs`, was widerspruechlich wirkte (Job-Details sind ja Standard). `-IncludeAgentJobs` ist jetzt mit `[Parameter(DontShow)]` versteckt: alte Aufrufe funktionieren weiter, in Tab-Vervollstaendigung und GUI erscheint er nicht mehr. `Show-sqmToolGui` blendet allgemein Parameter mit `DontShow` aus; das betrifft sonst nur den internen Test-Haken `-OnShown` von `Show-sqmDistributedAgGui`.
+
+Geprueft unter Windows PowerShell 5.1: Die Filterlogik der GUI blendet bei `Get-sqmProviderInventory` nur `IncludeAgentJobs` aus, `SkipAgentJobs` bleibt sichtbar, `-IncludeAgentJobs` ist weiter aufrufbar. Ein neuer Unit-Test sichert das ab.
+
 ## [1.9.246.0] - 2026-12-03
 
 ### Erweitert: Invoke-sqmSetupReport zeigt den TCP-Port und warnt bei dynamischem Port

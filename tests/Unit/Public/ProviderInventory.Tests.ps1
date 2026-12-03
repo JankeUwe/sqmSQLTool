@@ -35,6 +35,15 @@ Describe 'Get-sqmProviderInventory' {
         $src | Should -Match ([regex]::Escape('include_agent_jobs = [bool]$collectAgentJobs'))
     }
 
+    It 'versteckt das alte -IncludeAgentJobs (DontShow), damit die GUI nur -SkipAgentJobs zeigt' {
+        $p = (Get-Command Get-sqmProviderInventory).Parameters['IncludeAgentJobs']
+        @($p.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.DontShow }).Count | Should -BeGreaterThan 0
+        $sk = (Get-Command Get-sqmProviderInventory).Parameters['SkipAgentJobs']
+        @($sk.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.DontShow }).Count | Should -Be 0
+        $gui = (Get-Command Show-sqmToolGui).ScriptBlock.Ast.Extent.Text
+        $gui | Should -Match ([regex]::Escape('[System.Management.Automation.ParameterAttribute] -and $_.DontShow }).Count -gt 0) { continue }'))
+    }
+
     It 'hat -ExcludeJobPrefix mit Rueckfall auf die Konfiguration' {
         $c = Get-Command Get-sqmProviderInventory
         $c.Parameters['ExcludeJobPrefix'].ParameterType.Name | Should -Be 'String[]'

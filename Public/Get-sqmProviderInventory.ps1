@@ -57,12 +57,12 @@
     Optional: parent group (Obergruppe) of this server. Same rule as -Application.
 
 .PARAMETER IncludeAgentJobs
-    Collect SQL Agent job details (name, owner, schedule, last run, external references).
-    Default: on. The switch is kept for compatibility; -IncludeAgentJobs:$false or -SkipAgentJobs
-    collects only the job count.
+    Obsolete, hidden (DontShow). Agent job details are collected by default; the switch only keeps
+    existing calls working. -IncludeAgentJobs:$false acts like -SkipAgentJobs.
 
 .PARAMETER SkipAgentJobs
-    Do not collect SQL Agent job details, only the job count.
+    Do not collect SQL Agent job details (name, owner, schedule, last run, external references),
+    only the job count. Default: details are collected.
 
 .PARAMETER ExcludeJobPrefix
     Agent jobs whose name starts with one of these prefixes (case-insensitive) are left out
@@ -145,7 +145,9 @@ function Get-sqmProviderInventory
 		[string]$Application,
 		[Parameter(Mandatory = $false)]
 		[string]$ParentGroup,
-		[Parameter(Mandatory = $false)]
+		# Nur fuer alte Aufrufe: Job-Details sind Standard, abschalten per -SkipAgentJobs.
+		# DontShow blendet ihn in Tab-Vervollstaendigung und GUI aus.
+		[Parameter(Mandatory = $false, DontShow)]
 		[switch]$IncludeAgentJobs,
 		[Parameter(Mandatory = $false)]
 		[switch]$SkipAgentJobs,
