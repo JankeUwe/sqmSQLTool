@@ -1,5 +1,25 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.246.0] - 2026-12-03
+
+### Erweitert: Invoke-sqmSetupReport zeigt den TCP-Port und warnt bei dynamischem Port
+
+Neue Zeile "TCP-Port" im Block "Server-Level Features", neben dem SQL Browser. Gelesen wird die Netzwerkkonfiguration der Instanz aus `sys.dm_server_registry` (SuperSocketNetLib\Tcp) ueber die bestehende SQL-Verbindung, ohne WinRM. Bewertet werden `IPAll` oder, wenn `ListenOnAllIPs` aus ist, die aktiven und eingeschalteten einzelnen IPs.
+
+- Fester Port: gruen, z.B. "OK: fester Port 1433 (alle IPs)".
+- Dynamischer Port (auch noch nicht vergeben, `TcpDynamicPorts = 0`): orange mit Warnung, dass sich der Port nach einem Neustart aendern kann und Clients/Firewall dann den SQL Browser brauchen. Zusaetzlich `Write-Warning` und ein WARNING-Eintrag im Log.
+- TCP/IP deaktiviert: Warnung.
+- Konfiguration nicht lesbar (SQL Server unter Linux, fehlendes VIEW SERVER STATE): "Nicht ermittelbar" mit dem Port der aktuellen Verbindung.
+
+Die Bewertung steckt im neuen privaten Helfer `Get-sqmSqlTcpPortStatus`.
+
+### Erweitert: Get-sqmProviderInventory sammelt Agent-Jobs standardmaessig und kann Jobs per Namensanfang auslassen
+
+- **Agent-Jobs standardmaessig:** Die Job-Details (Name, Owner, Zeitplan, letzter Lauf, externe Referenzen) werden jetzt immer gesammelt. `-IncludeAgentJobs` bleibt fuer bestehende Aufrufe erhalten. Abschalten mit dem neuen Schalter `-SkipAgentJobs` oder mit `-IncludeAgentJobs:$false`; dann wird wie bisher nur die Anzahl erfasst.
+- **Jobs auslassen:** Neuer Parameter `-ExcludeJobPrefix`. Agent-Jobs, deren Name mit einem der Praefixe beginnt (ohne Beachtung von Gross-/Kleinschreibung), fehlen in der Jobliste und in der Jobanzahl. Die Praefixe selbst stehen nicht in der Ausgabedatei. Ohne Parameter gilt der neue Konfigurationsschluessel `ProviderInventoryExcludeJobPrefix` (Standard leer = alle Jobs), zu setzen mit `Set-sqmConfig -ProviderInventoryExcludeJobPrefix 'PRAEFIX_'` oder im Standort-Profil unter `Config`. `-ExcludeJobPrefix @()` schaltet den Filter fuer einen Lauf ab, `Set-sqmConfig -ProviderInventoryExcludeJobPrefix @()` dauerhaft.
+
+Geprueft: 7 neue Unit-Tests fuer die Port-Bewertung (fest, dynamisch, dynamisch noch nicht vergeben, einzelne IPs, TCP aus, fest und dynamisch zugleich, keine Registry-Zeilen), 2 fuer den Konfigurationsschluessel, 2 fuer die neuen Inventar-Parameter. Live unter Windows PowerShell 5.1 gegen SQL Server 2025 (Linux-Container): Setup-Report mit der Port-Zeile (Rueckfall auf den Verbindungsport, weil Linux keine Registry-Werte liefert); Provider-Inventar mit vier Testjobs ohne Filter, mit Praefix aus der Konfiguration (Gross- und Kleinschreibung), mit zwei Praefixen per Parameter, mit leerem Parameter gegen die Konfiguration, mit `-SkipAgentJobs`, `-IncludeAgentJobs:$false` und dem alten `-IncludeAgentJobs`. Nicht live geprueft: die Port-Bewertung gegen eine echte Windows-Instanz mit festem und mit dynamischem Port (DEV01 war nicht erreichbar); das Registry-Layout ist nur ueber die Unit-Tests abgedeckt.
+
 ## [1.9.245.0] - 2026-12-03
 
 ### Schneller: Modulimport und GUI-Start

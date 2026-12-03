@@ -81,6 +81,10 @@ $script:sqmModuleConfig = @{
 		'DatabaseIntegrityCheck', 'IndexOptimize', 'sp_WhoIsActive', 'sp_BackRestRemain'
 	)
 	SsrsInstallerPath     = $null
+	# Get-sqmProviderInventory: Agent-Jobs, deren Name mit einem dieser Praefixe beginnt, werden
+	# nicht ausgegeben (z.B. Betriebs-Jobs des Dienstleisters). Leer = alle Jobs. Setzen per
+	# Set-sqmConfig -ProviderInventoryExcludeJobPrefix oder im Standort-Profil (Config).
+	ProviderInventoryExcludeJobPrefix = @()
 	# Freigabelaufwerk mit einer vorab gepackten dbatools + dbatools.library-Baseline, fuer
 	# Umgebungen ohne PSGallery-Zugriff (siehe Install.ps1 Schritt 5b). $null = PSGallery nutzen.
 	DbatoolsSharePath     = $null

@@ -57,8 +57,18 @@
     Optional: parent group (Obergruppe) of this server. Same rule as -Application.
 
 .PARAMETER IncludeAgentJobs
-    Also collect SQL Agent job details (name, owner, schedule, last run, external references).
-    Without this switch only the job count is collected.
+    Collect SQL Agent job details (name, owner, schedule, last run, external references).
+    Default: on. The switch is kept for compatibility; -IncludeAgentJobs:$false or -SkipAgentJobs
+    collects only the job count.
+
+.PARAMETER SkipAgentJobs
+    Do not collect SQL Agent job details, only the job count.
+
+.PARAMETER ExcludeJobPrefix
+    Agent jobs whose name starts with one of these prefixes (case-insensitive) are left out
+    completely: not in the job list and not in the job count. Default: the configuration value
+    ProviderInventoryExcludeJobPrefix (Set-sqmConfig -ProviderInventoryExcludeJobPrefix, or the
+    site profile), empty = all jobs. -ExcludeJobPrefix @() switches the filter off for one run.
 
 .PARAMETER SkipSecurity
     Do not collect logins, database users, roles and permissions.
@@ -100,7 +110,12 @@
     Get-sqmProviderInventory -OutputPath D:\Inventory
 
 .EXAMPLE
-    Get-sqmProviderInventory -SqlInstance SQLCL01 -Application "SAP|DWH" -ParentGroup "Finance" -IncludeAgentJobs -NoOpen
+    Get-sqmProviderInventory -SqlInstance SQLCL01 -Application "SAP|DWH" -ParentGroup "Finance" -NoOpen
+
+.EXAMPLE
+    Set-sqmConfig -ProviderInventoryExcludeJobPrefix 'OPS_'
+    Get-sqmProviderInventory
+    Agent jobs whose name starts with OPS_ are left out of every following inventory.
 
 .EXAMPLE
     Get-sqmProviderInventory -AllReplicas $false
@@ -133,6 +148,12 @@ function Get-sqmProviderInventory
 		[Parameter(Mandatory = $false)]
 		[switch]$IncludeAgentJobs,
 		[Parameter(Mandatory = $false)]
+		[switch]$SkipAgentJobs,
+		[Parameter(Mandatory = $false)]
+		[AllowEmptyCollection()]
+		[AllowEmptyString()]
+		[string[]]$ExcludeJobPrefix,
+		[Parameter(Mandatory = $false)]
 		[switch]$SkipSecurity,
 		[Parameter(Mandatory = $false)]
 		[switch]$SkipPerDatabase,
@@ -159,11 +180,38 @@ function Get-sqmProviderInventory
 	$credential = $SqlCredential
 	$script:Errs = New-Object System.Collections.ArrayList
 
+	# Agent-Job-Details sind Standard. -IncludeAgentJobs bleibt als Schalter erhalten (alte Aufrufe),
+	# abschalten per -SkipAgentJobs oder -IncludeAgentJobs:$false.
+	$collectAgentJobs = -not $SkipAgentJobs
+	if ($PSBoundParameters.ContainsKey('IncludeAgentJobs') -and -not $IncludeAgentJobs) { $collectAgentJobs = $false }
+
+	# Job-Praefixe, die nicht ausgegeben werden: Parameter, sonst Konfiguration.
+	if (-not $PSBoundParameters.ContainsKey('ExcludeJobPrefix'))
+	{
+		$ExcludeJobPrefix = @()
+		if ($script:sqmModuleConfig -and $script:sqmModuleConfig.ContainsKey('ProviderInventoryExcludeJobPrefix'))
+		{
+			$ExcludeJobPrefix = @($script:sqmModuleConfig['ProviderInventoryExcludeJobPrefix'])
+		}
+	}
+	$jobPrefixes = @($ExcludeJobPrefix | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { ([string]$_).Trim() })
+
 	#region helpers
 	function Add-ScanError
 	{
 		param ([string]$Section, [string]$Message)
 		[void]$script:Errs.Add([pscustomobject]@{ section = $Section; message = $Message })
+	}
+
+	# True, wenn der Jobname mit einem der ausgeschlossenen Praefixe beginnt (ohne Gross/Klein).
+	function Test-JobExcluded
+	{
+		param ([string]$Name)
+		foreach ($pfx in $jobPrefixes)
+		{
+			if ($Name.StartsWith($pfx, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+		}
+		return $false
 	}
 
 	# Runs a block, records an error instead of throwing. Emits nothing on failure.
@@ -861,9 +909,19 @@ function Get-sqmProviderInventory
 			$linkedNames = @($inst.linked_servers | ForEach-Object { $_.name })
 
 			#--- agent jobs
-			$js = Invoke-Section 'agent.summary' { Invoke-Q $conn 'SELECT COUNT(*) AS total, SUM(CAST(enabled AS int)) AS enabled FROM msdb.dbo.sysjobs' } | Select-Object -First 1
-			$inst.agent_jobs_summary = [ordered]@{ total = Get-Prop $js 'total'; enabled = Get-Prop $js 'enabled'; details_collected = [bool]$IncludeAgentJobs }
-			if ($IncludeAgentJobs)
+			# Zaehlung in PowerShell statt COUNT(*), damit ausgeschlossene Jobs (-ExcludeJobPrefix) auch
+			# in der Summe fehlen. Die Praefixe selbst stehen bewusst nirgends in der Ausgabedatei.
+			$jobNames = @(Invoke-Section 'agent.summary' { Invoke-Q $conn 'SELECT name, enabled FROM msdb.dbo.sysjobs' })
+			$excludedJobs = @($jobNames | Where-Object { Test-JobExcluded ([string]$_.name) }).Count
+			if ($excludedJobs -gt 0) { Write-Verbose "$($inst.instance_name): $excludedJobs Agent-Job(s) per ExcludeJobPrefix ausgelassen." }
+			$keptJobs = @($jobNames | Where-Object { -not (Test-JobExcluded ([string]$_.name)) })
+			$jobSummaryOk = -not @($script:Errs | Where-Object { $_.section -eq 'agent.summary' }).Count
+			$inst.agent_jobs_summary = [ordered]@{
+				total             = if ($jobSummaryOk) { $keptJobs.Count } else { $null }
+				enabled           = if ($jobSummaryOk) { @($keptJobs | Where-Object { [int]$_.enabled -eq 1 }).Count } else { $null }
+				details_collected = [bool]$collectAgentJobs
+			}
+			if ($collectAgentJobs)
 			{
 				$jobs = @(Invoke-Section 'agent.jobs' {
 						Invoke-Q $conn @'
@@ -872,6 +930,7 @@ function Get-sqmProviderInventory
 	FROM msdb.dbo.sysjobs j LEFT JOIN msdb.dbo.syscategories c ON c.category_id = j.category_id
 '@.Replace('{HIDESA}', $(if ($HideDatabaseOwner) { '1' } else { '0' }))
 					})
+				$jobs = @($jobs | Where-Object { -not (Test-JobExcluded ([string]$_.name)) })
 				$hist = @(Invoke-Section 'agent.history' {
 						Invoke-Q $conn @'
 	SELECT job_id, MAX(msdb.dbo.agent_datetime(run_date, run_time)) AS last_run, COUNT(*) AS runs,
@@ -1058,7 +1117,7 @@ function Get-sqmProviderInventory
 			scanned_by = $identity.Name
 			scanned_from = $env:COMPUTERNAME
 			powershell_version = $PSVersionTable.PSVersion.ToString()
-			options = [ordered]@{ include_agent_jobs = [bool]$IncludeAgentJobs; skip_security = [bool]$SkipSecurity; skip_per_database = [bool]$SkipPerDatabase; sample_seconds = $SampleSeconds; backup_history_days = $BackupHistoryDays; all_replicas = [bool]$AllReplicas; hide_database_owner = [bool]$HideDatabaseOwner }
+			options = [ordered]@{ include_agent_jobs = [bool]$collectAgentJobs; skip_security = [bool]$SkipSecurity; skip_per_database = [bool]$SkipPerDatabase; sample_seconds = $SampleSeconds; backup_history_days = $BackupHistoryDays; all_replicas = [bool]$AllReplicas; hide_database_owner = [bool]$HideDatabaseOwner }
 			mapping = [ordered]@{ application = $Application; parent_group = $ParentGroup }
 			host = $hostData
 			instances = @($nodeInstances)

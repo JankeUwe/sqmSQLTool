@@ -5,7 +5,8 @@
 .DESCRIPTION
     Comprehensive setup report including:
     - CRITICAL ISSUES (SA, Backups, MaxMemory)
-    - SECURITY (Sysadmins, Logins with roles, CLR, xp_cmdshell)
+    - SECURITY (Sysadmins, Logins with roles, CLR, xp_cmdshell, SQL Browser, TCP port:
+      warning when the instance uses a dynamic port)
     - INFRASTRUCTURE (Service Accounts, SPNs, Splunk)
     - CONFIGURATION (MAXDOP, Cost Threshold, TempDB)
     - DATABASES (DBOs, Recovery Models, Last Backups)
@@ -409,6 +410,44 @@ SELECT @Start AS StartType;
             {
                 $browserStatus = "Nicht ermittelbar: $($_.Exception.Message)"
                 $browserColor = 'orange'
+            }
+
+            # TCP-Port der Instanz, Warnung bei dynamischem Port.
+            # sys.dm_server_registry liefert die Netzwerkkonfiguration (SuperSocketNetLib\Tcp) ueber die
+            # bestehende SQL-Verbindung, ohne WinRM. Die Bewertung (IPAll vs. einzelne IPs, fest vs.
+            # dynamisch) macht Get-sqmSqlTcpPortStatus.
+            $portStatus = 'Nicht ermittelbar'
+            $portColor = 'orange'
+            try
+            {
+                $connPortRow = Invoke-DbaQuery -SqlInstance $server -Database master -As PSObject -EnableException -Query 'SELECT local_tcp_port FROM sys.dm_exec_connections WHERE session_id = @@SPID'
+                $portRows = @()
+                try
+                {
+                    $portRows = @(Invoke-DbaQuery -SqlInstance $server -Database master -As PSObject -EnableException -Query @"
+SELECT registry_key, value_name, CONVERT(nvarchar(4000), value_data) AS value_data
+FROM sys.dm_server_registry
+WHERE registry_key LIKE N'%\SuperSocketNetLib\Tcp%'
+  AND value_name IN (N'Enabled', N'ListenOnAllIPs', N'TcpPort', N'TcpDynamicPorts', N'Active')
+"@)
+                }
+                catch
+                {
+                    Write-Verbose "sys.dm_server_registry nicht lesbar: $($_.Exception.Message)"
+                }
+                $portInfo = Get-sqmSqlTcpPortStatus -RegistryRows $portRows -ConnectionPort $(if ($connPortRow) { $connPortRow.local_tcp_port })
+                $portStatus = $portInfo.Status
+                $portColor = $portInfo.Color
+                if ($portInfo.IsDynamic)
+                {
+                    Write-Warning "$SqlInstance - $($portInfo.Status)"
+                    Invoke-sqmLogging -Message "Dynamischer TCP-Port: $($portInfo.Status)" -FunctionName $functionName -Level 'WARNING'
+                }
+            }
+            catch
+            {
+                $portStatus = "Nicht ermittelbar: $($_.Exception.Message)"
+                $portColor = 'orange'
             }
 
             # ==========================================
@@ -910,6 +949,8 @@ JOIN sys.availability_groups ag ON ag.group_id = l.group_id
                 -XPColor $xpColor `
                 -BrowserStatus $browserStatus `
                 -BrowserColor $browserColor `
+                -PortStatus $portStatus `
+                -PortColor $portColor `
                 -ServiceAccounts $serviceAccounts `
                 -SPNList $spnLines `
                 -SPNStatus $spnStatus `
@@ -980,6 +1021,8 @@ function _Build-ModernReportHtml
         [string]$XPColor,
         [string]$BrowserStatus,
         [string]$BrowserColor,
+        [string]$PortStatus,
+        [string]$PortColor,
         [string[]]$ServiceAccounts,
         [string[]]$SPNList,
         [string]$SPNStatus,
@@ -1120,6 +1163,7 @@ function _Build-ModernReportHtml
       <h3>Server-Level Features</h3>
       <p><span class="info-label">CLR:</span> $CLRStatus</p>
       <p><span class="info-label">xp_cmdshell:</span> $XPStatus</p>
+      <p><span class="info-label">TCP-Port:</span> <strong style="color: $(_SpnColorHex $PortColor);">$(_HtmlEncode $PortStatus)</strong></p>
       <p><span class="info-label">SQL Browser:</span> <strong style="color: $(_SpnColorHex $BrowserColor);">$(_HtmlEncode $BrowserStatus)</strong></p>
     </div>
     <div class="info-block">

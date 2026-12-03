@@ -26,6 +26,23 @@ Describe 'Get-sqmProviderInventory' {
         $c.Parameters['SqlCredential'].ParameterType.Name | Should -Be 'PSCredential'
     }
 
+    It 'sammelt Agent-Jobs standardmaessig, abschaltbar per -SkipAgentJobs oder -IncludeAgentJobs:$false' {
+        $c = Get-Command Get-sqmProviderInventory
+        $c.Parameters['SkipAgentJobs'].ParameterType.Name | Should -Be 'SwitchParameter'
+        $src = $c.ScriptBlock.Ast.Extent.Text
+        $src | Should -Match ([regex]::Escape('$collectAgentJobs = -not $SkipAgentJobs'))
+        $src | Should -Match ([regex]::Escape("if (`$PSBoundParameters.ContainsKey('IncludeAgentJobs') -and -not `$IncludeAgentJobs) { `$collectAgentJobs = `$false }"))
+        $src | Should -Match ([regex]::Escape('include_agent_jobs = [bool]$collectAgentJobs'))
+    }
+
+    It 'hat -ExcludeJobPrefix mit Rueckfall auf die Konfiguration' {
+        $c = Get-Command Get-sqmProviderInventory
+        $c.Parameters['ExcludeJobPrefix'].ParameterType.Name | Should -Be 'String[]'
+        $src = $c.ScriptBlock.Ast.Extent.Text
+        $src | Should -Match ([regex]::Escape("`$script:sqmModuleConfig['ProviderInventoryExcludeJobPrefix']"))
+        $src | Should -Match ([regex]::Escape('StartsWith($pfx, [System.StringComparison]::OrdinalIgnoreCase)'))
+    }
+
     It 'hat -AllReplicas als bool mit Standard $true' {
         $p = (Get-Command Get-sqmProviderInventory).Parameters['AllReplicas']
         $p.ParameterType.Name | Should -Be 'Boolean'

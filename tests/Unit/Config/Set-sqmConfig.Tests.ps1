@@ -70,6 +70,20 @@ Describe 'Set-sqmConfig' {
         }
     }
 
+    Context 'ProviderInventoryExcludeJobPrefix' {
+        It 'Setzt die Praefixe, verwirft leere Eintraege und schneidet Leerzeichen ab' {
+            Set-sqmConfig -ProviderInventoryExcludeJobPrefix ' OPS_', '', 'DBA_'
+            @(Get-sqmConfig -Key 'ProviderInventoryExcludeJobPrefix') | Should -Be @('OPS_', 'DBA_')
+            $json = Get-Content $script:ConfigFile -Raw | ConvertFrom-Json
+            @($json.ProviderInventoryExcludeJobPrefix) | Should -Be @('OPS_', 'DBA_')
+        }
+
+        It 'Schaltet den Filter mit leerem Array ab' {
+            Set-sqmConfig -ProviderInventoryExcludeJobPrefix @()
+            @(Get-sqmConfig -Key 'ProviderInventoryExcludeJobPrefix').Count | Should -Be 0
+        }
+    }
+
     Context 'Persistenz' {
         It 'Schreibt Konfiguration in JSON-Datei' {
             Set-sqmConfig -OutputPath $script:TestDir

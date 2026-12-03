@@ -72,6 +72,7 @@ wurden.
 | `OlaJobNameBackupExcludeSync` | `sqm BackupExclude - SYNC` |
 | `MonitoringRegistrySubKey` | `sqmSQLTool\SystemCenter` (unter `HKLM:\<RegistryBase>`) |
 | `CheckProfile` | `Auto` (Werte: `Auto`, `Site`, `Generic`; der fruehere Wert `FiTs` wird als `Site` uebernommen) |
+| `ProviderInventoryExcludeJobPrefix` | leer (alle Agent-Jobs im Provider-Inventar). Im Profil z.B. `"ProviderInventoryExcludeJobPrefix": [ "SITE_" ]` unter `Config`: Jobs mit diesem Namensanfang laesst `Get-sqmProviderInventory` aus. |
 
 ## Hinweis fuer Updates
 

@@ -85,6 +85,13 @@
     Example:
         Set-sqmConfig -MasterDbObjectWhitelist @('sp_Blitz*', 'sp_WhoIsActive', 'usp_MyAdminTool')
 
+.PARAMETER ProviderInventoryExcludeJobPrefix
+    Name prefixes of SQL Agent jobs that Get-sqmProviderInventory leaves out of the inventory
+    (case-insensitive, e.g. operations jobs of the service provider). Empty array = all jobs.
+    Example:
+        Set-sqmConfig -ProviderInventoryExcludeJobPrefix 'OPS_', 'DBA_'
+        Set-sqmConfig -ProviderInventoryExcludeJobPrefix @()    # filter off
+
 .PARAMETER SsrsInstallerPath
     Full UNC or local path to the SSRS installer file
     (SQLServerReportingServices.exe or .msi).
@@ -240,6 +247,10 @@ function Set-sqmConfig
 		[PSCustomObject[]]$HpuDomainGroupMap,
 		[Parameter(Mandatory = $false)]
 		[string[]]$MasterDbObjectWhitelist,
+		[Parameter(Mandatory = $false)]
+		[AllowEmptyCollection()]
+		[AllowEmptyString()]
+		[string[]]$ProviderInventoryExcludeJobPrefix,
 		[Parameter(Mandatory = $false)]
 		[string]$SsrsInstallerPath,
 		[Parameter(Mandatory = $false)]
@@ -549,6 +560,13 @@ function Set-sqmConfig
 			Write-Error "MasterDbObjectWhitelist darf nicht leer sein."
 			return
 		}
+	}
+
+	# Job-Praefixe, die Get-sqmProviderInventory auslaesst (leer = Filter aus)
+	if ($PSBoundParameters.ContainsKey('ProviderInventoryExcludeJobPrefix'))
+	{
+		$globalConfig['ProviderInventoryExcludeJobPrefix'] = @($ProviderInventoryExcludeJobPrefix | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
+		$updated = $true
 	}
 
 	# SSRS-Installer-Pfad
