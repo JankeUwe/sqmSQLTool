@@ -4,6 +4,10 @@
     Aufruf: Invoke-Pester -Configuration (. .\tests\pester.config.ps1)
 #>
 
+# Coverage setzt Breakpoints in Public\*.ps1. Aus dem Funktions-Bundle geladen wuerden die nie
+# getroffen (Coverage 0), daher laedt das Modul in Tests Datei fuer Datei.
+$env:SQMSQLTOOL_NO_BUNDLE = '1'
+
 $config = New-PesterConfiguration
 
 # Testpfade

@@ -14,6 +14,8 @@ $script:ModulePath = Join-Path $script:ModuleRoot 'sqmSQLTool.psd1'
 # ---------------------------------------------------------------------------
 function Import-sqmTestModule {
     $env:SQMSQLTOOL_SKIP_AUTO_UPDATE = '1'
+    # Einzeldateien statt Bundle: Coverage-Breakpoints liegen in Public\*.ps1
+    $env:SQMSQLTOOL_NO_BUNDLE = '1'
     if (Get-Module sqmSQLTool) { Remove-Module sqmSQLTool -Force }
     Import-Module $script:ModulePath -Force -ErrorAction Stop
 }

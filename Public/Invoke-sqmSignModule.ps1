@@ -116,7 +116,7 @@ function Invoke-sqmSignModule
 		# ------------------------------------------------------------------
 		if (-not $ModulePath)
 		{
-			$ModulePath = Split-Path -Parent $PSScriptRoot
+			$ModulePath = if ($script:sqmModuleRoot) { $script:sqmModuleRoot } else { Split-Path -Parent $PSScriptRoot }
 			Invoke-sqmLogging -Message "ModulePath auto-detected: $ModulePath" -FunctionName $functionName -Level "INFO"
 		}
 

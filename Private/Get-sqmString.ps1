@@ -39,10 +39,13 @@ function Get-sqmString
         if ($script:sqmModuleConfig) { $lang = $script:sqmModuleConfig['Language'] }
         if (-not $lang) { $lang = 'en-US' }
 
-        $strFile = Join-Path $PSScriptRoot "Strings\$lang.psd1"
+        # Modulwurzel statt $PSScriptRoot: aus dem Funktions-Bundle geladen zeigt $PSScriptRoot
+        # auf die Modulwurzel, einzeln geladen auf Private\.
+        $stringsDir = if ($script:sqmModuleRoot) { Join-Path $script:sqmModuleRoot 'Private\Strings' } else { Join-Path $PSScriptRoot 'Strings' }
+        $strFile = Join-Path $stringsDir "$lang.psd1"
         if (-not (Test-Path $strFile))
         {
-            $strFile = Join-Path $PSScriptRoot 'Strings\de-DE.psd1'
+            $strFile = Join-Path $stringsDir 'de-DE.psd1'
         }
 
         try

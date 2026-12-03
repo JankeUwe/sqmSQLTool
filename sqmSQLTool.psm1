@@ -348,16 +348,94 @@ else
 # =============================================================================
 # SCHRITT 3: Private und Public Funktionen laden
 # =============================================================================
+# Modulwurzel fuer Funktionen, die Begleitdateien finden muessen (Strings, jobs, GUI-Tabellen).
+# $PSScriptRoot taugt dort nicht: aus dem Bundle geladen zeigt es auf die Modulwurzel, einzeln
+# geladen auf Public\ bzw. Private\.
+$script:sqmModuleRoot = $PSScriptRoot
 $PublicPath  = Join-Path $PSScriptRoot 'Public'
 $PrivatePath = Join-Path $PSScriptRoot 'Private'
 
-Get-ChildItem -Path $PrivatePath -Filter *.ps1 -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
-	. $_.FullName
+# Ladezeit: 250 Einzeldateien per Dot-Sourcing kosten 4-12 s (je Datei Vorbereitung und
+# AMSI/Defender-Pruefung), dieselben Funktionen aus EINER Datei unter 1 s. Daher werden alle
+# Funktionsdateien zu sqmSQLTool.bundle.ps1 zusammengefasst und von dort geladen. Die erste
+# Zeile traegt einen Fingerabdruck (Pfad, Groesse, Aenderungszeit aller Quelldateien); passt
+# er nicht mehr, wird das Bundle neu gebaut - geht das nicht (Modulordner schreibgeschuetzt),
+# wird wie bisher Datei fuer Datei geladen. Kein Bundle unter AllSigned (das generierte Bundle
+# ist nicht signiert) und mit $env:SQMSQLTOOL_NO_BUNDLE = '1' (Fehlersuche: Stacktraces mit
+# den echten Dateinamen).
+function Get-sqmFunctionBundle
+{
+	param ([string]$ModuleRoot, [System.IO.FileInfo[]]$Files)
+
+	if ($env:SQMSQLTOOL_NO_BUNDLE -eq '1') { return $null }
+	if ((Get-ExecutionPolicy) -eq 'AllSigned') { return $null }
+
+	$bundlePath = Join-Path $ModuleRoot 'sqmSQLTool.bundle.ps1'
+	$rootLen = $ModuleRoot.TrimEnd('\').Length + 1
+	$fp = [System.Text.StringBuilder]::new()
+	foreach ($f in $Files)
+	{
+		[void]$fp.Append($f.FullName.Substring($rootLen)).Append('|').Append($f.Length).Append('|').Append($f.LastWriteTimeUtc.Ticks).Append("`n")
+	}
+	# SHA256CryptoServiceProvider statt SHA256::Create(): bleibt auch mit FIPS-Richtlinie nutzbar.
+	$sha = [System.Security.Cryptography.SHA256CryptoServiceProvider]::new()
+	try { $key = [System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($fp.ToString()))).Replace('-', '') }
+	finally { $sha.Dispose() }
+	$header = "# sqmSQLTool function bundle - generiert, nicht bearbeiten. Key: $key"
+
+	if ([System.IO.File]::Exists($bundlePath))
+	{
+		$reader = [System.IO.StreamReader]::new($bundlePath, $true)
+		try { $first = $reader.ReadLine() } finally { $reader.Dispose() }
+		if ($first -eq $header) { return $bundlePath }
+	}
+
+	# Neu bauen. Zwei Leerzeilen nach jeder Dateimarke: kommentarbasierte Hilfe VOR "function"
+	# darf hoechstens eine Leerzeile Abstand haben, die Marke wird so nie als Hilfe gelesen.
+	$sb = [System.Text.StringBuilder]::new()
+	[void]$sb.AppendLine($header)
+	foreach ($f in $Files)
+	{
+		[void]$sb.AppendLine("# ===== FILE: $($f.FullName.Substring($rootLen)) =====").AppendLine().AppendLine()
+		[void]$sb.AppendLine([System.IO.File]::ReadAllText($f.FullName)).AppendLine()
+	}
+	# Erst in eine Temp-Datei, dann ersetzen: ein paralleler Import liest nie ein halbes Bundle.
+	$tmpPath = "$bundlePath.$PID.tmp"
+	try
+	{
+		[System.IO.File]::WriteAllText($tmpPath, $sb.ToString(), [System.Text.UTF8Encoding]::new($true))
+		# [NullString]::Value: ein schlichtes $null kaeme als Leerstring an ("Pfad hat ungueltiges Format").
+		if ([System.IO.File]::Exists($bundlePath)) { [System.IO.File]::Replace($tmpPath, $bundlePath, [NullString]::Value) }
+		else { [System.IO.File]::Move($tmpPath, $bundlePath) }
+		return $bundlePath
+	}
+	catch
+	{
+		Write-Verbose "sqmSQLTool: Bundle nicht schreibbar ($($_.Exception.Message)) - Einzeldateien werden geladen."
+		if ([System.IO.File]::Exists($tmpPath)) { Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue }
+		return $null
+	}
 }
 
-Get-ChildItem -Path $PublicPath -Filter *.ps1 -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
-	. $_.FullName
+$_functionFiles = @(Get-ChildItem -Path $PrivatePath -Filter *.ps1 -Recurse -ErrorAction SilentlyContinue) +
+	@(Get-ChildItem -Path $PublicPath -Filter *.ps1 -Recurse -ErrorAction SilentlyContinue)
+$_bundle = $null
+try { $_bundle = Get-sqmFunctionBundle -ModuleRoot $PSScriptRoot -Files $_functionFiles }
+catch { Write-Verbose "sqmSQLTool: Bundle nicht verfuegbar ($($_.Exception.Message)) - Einzeldateien werden geladen." }
+
+$_bundleLoaded = $false
+if ($_bundle)
+{
+	# Muss auf Skriptebene der psm1 stehen (nicht in einer Funktion), sonst landen die
+	# Funktionen im Funktions- statt im Modulbereich.
+	try { . $_bundle; $_bundleLoaded = $true }
+	catch { Write-Verbose "sqmSQLTool: Bundle '$_bundle' nicht ladbar ($($_.Exception.Message)) - Einzeldateien werden geladen." }
 }
+if (-not $_bundleLoaded)
+{
+	foreach ($_file in $_functionFiles) { . $_file.FullName }
+}
+$script:sqmFunctionBundleLoaded = $_bundleLoaded
 
 # =============================================================================
 # SCHRITT 4: Logging-Bereitschaft pruefen (NACH Funktionsladung und Config-Init)

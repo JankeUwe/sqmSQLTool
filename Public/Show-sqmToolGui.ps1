@@ -70,8 +70,11 @@
 	}
 
 	# --- Load category mapping -------------------------------------------------------
+	# Begleitdateien liegen in Public\. $PSScriptRoot zeigt nur bei Einzelladung dorthin,
+	# aus dem Funktions-Bundle geladen auf die Modulwurzel.
+	$guiPublicDir = if ($script:sqmModuleRoot) { Join-Path $script:sqmModuleRoot 'Public' } else { $PSScriptRoot }
 	$categoryMap = @{ }
-	$mapFile = Join-Path $PSScriptRoot 'category-map.ps1'
+	$mapFile = Join-Path $guiPublicDir 'category-map.ps1'
 	if (Test-Path $mapFile)
 	{
 		. $mapFile   # defines $categoryMap
@@ -79,7 +82,7 @@
 
 	# --- Load plain-language synonym boost table for the search box -----------------
 	$sqmNlpSynonyms = @{ }
-	$synFile = Join-Path $PSScriptRoot 'nlp-synonyms.ps1'
+	$synFile = Join-Path $guiPublicDir 'nlp-synonyms.ps1'
 	if (Test-Path $synFile)
 	{
 		. $synFile   # defines $sqmNlpSynonyms
@@ -105,9 +108,11 @@
 	}
 	if (-not $publicNames) { $publicNames = $module.ExportedFunctions.Keys }
 
-	$commands = $publicNames |
-	ForEach-Object { Get-Command -Name $_ -Module 'sqmSQLTool' -ErrorAction SilentlyContinue } |
-	Where-Object { $_ } | Sort-Object Name
+	# ExportedFunctions statt Get-Command je Name: 224 Einzelaufrufe kosteten 1,5 s beim GUI-Start,
+	# der Zugriff auf die Export-Tabelle wenige Millisekunden.
+	$exported = $module.ExportedFunctions
+	$commands = @($publicNames | Where-Object { $exported.ContainsKey($_) } | ForEach-Object { $exported[$_] }) |
+	Sort-Object Name
 	if (-not $commands)
 	{
 		[System.Windows.Forms.MessageBox]::Show(
@@ -137,12 +142,11 @@
 	foreach ($c in $commands)
 	{
 		$body = ''
-		$srcFile = $c.ScriptBlock.File
-		if ($srcFile -and (Test-Path $srcFile))
+		$help = Get-sqmGuiHelpContent -Command $c
+		if ($help)
 		{
-			$src = Get-Content $srcFile -Raw
-			if ($src -match '(?ms)\.SYNOPSIS[ \t]*\r?\n(.*?)\r?\n[ \t]*(?:\.[A-Z]|#>)') { $body += ' ' + $Matches[1] }
-			if ($src -match '(?ms)\.DESCRIPTION[ \t]*\r?\n(.*?)\r?\n[ \t]*(?:\.[A-Z]|#>)') { $body += ' ' + $Matches[1] }
+			if ($help.Synopsis) { $body += ' ' + $help.Synopsis }
+			if ($help.Description) { $body += ' ' + $help.Description }
 		}
 		$body += ' ' + ($c.Parameters.Keys -join ' ')
 		$cat = if ($categoryMap.ContainsKey($c.Name)) { $categoryMap[$c.Name] } else { 'Other' }
@@ -611,18 +615,14 @@
 		$script:guiState.Creds = @{ }
 
 		$lblFunc.Text = $fnName
-		# Parse the synopsis quickly from the source file (Get-Help is much slower), cached.
+		# Synopsis schnell aus der Quelldatei (Get-Help ist viel langsamer), gecacht.
 		if (-not $script:synCache.ContainsKey($fnName))
 		{
 			$syn = ''
-			$srcFile = $cmd.ScriptBlock.File
-			if ($srcFile -and (Test-Path $srcFile))
+			$help = Get-sqmGuiHelpContent -Command $cmd
+			if ($help -and $help.Synopsis)
 			{
-				$src = Get-Content $srcFile -Raw
-				if ($src -match '(?ms)\.SYNOPSIS[ \t]*\r?\n(.*?)\r?\n[ \t]*(?:\.[A-Z]|#>)')
-				{
-					$syn = ($Matches[1] -replace '(?m)^\s+', '').Trim()
-				}
+				$syn = ($help.Synopsis -replace '(?m)^\s+', '').Trim()
 			}
 			$script:synCache[$fnName] = $syn
 		}

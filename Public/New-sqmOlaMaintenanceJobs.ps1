@@ -205,7 +205,8 @@ function New-sqmOlaMaintenanceJobs
 		}
 
 		# Load SqlVersionDetection helper for TrustServerCertificate handling
-		$detectionScriptPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'jobs\SqlVersionDetection.ps1'
+		$moduleRootDir = if ($script:sqmModuleRoot) { $script:sqmModuleRoot } else { Split-Path -Parent $PSScriptRoot }
+		$detectionScriptPath = Join-Path $moduleRootDir 'jobs\SqlVersionDetection.ps1'
 		if (Test-Path $detectionScriptPath) { . $detectionScriptPath }
 
 		# Initialize TrustServerCertificate for SQL 2022+

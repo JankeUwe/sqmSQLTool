@@ -1,5 +1,18 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.245.0] - 2026-12-03
+
+### Schneller: Modulimport und GUI-Start
+
+Der Import dauerte vor allem wegen der rund 250 Funktionsdateien lange, die einzeln per Dot-Sourcing geladen wurden: jede Datei wird fuer sich vorbereitet und vom Virenscanner geprueft. Gemessen unter Windows PowerShell 5.1 (dbatools bereits geladen): 4,4 s warm, bis 12 s kalt.
+
+- **Funktions-Bundle:** Beim Import werden alle Dateien aus `Private\` und `Public\` zu `sqmSQLTool.bundle.ps1` im Modulordner zusammengefasst und von dort in einem Schritt geladen. Import danach 1,5 s statt 4,4 s. Die erste Zeile des Bundles traegt einen Fingerabdruck (Pfad, Groesse, Aenderungszeit aller Quelldateien); aendert sich eine Datei, wird das Bundle beim naechsten Import neu gebaut. Kann der Modulordner nicht beschrieben werden (z.B. unter `Program Files` ohne Adminrechte, bevor das Bundle einmal gebaut ist), wird wie bisher Datei fuer Datei geladen. Ebenso unter der Ausfuehrungsrichtlinie `AllSigned` (das Bundle ist nicht signiert) und mit `$env:SQMSQLTOOL_NO_BUNDLE = '1'` (Fehlersuche mit den echten Dateinamen im Stacktrace). `Install.ps1` importiert nach der Installation elevated und baut das Bundle damit gleich mit.
+- **GUI:** `Show-sqmToolGui` holte jede der 224 Funktionen mit einem eigenen `Get-Command`-Aufruf (1,5 s), jetzt aus der Exporttabelle des Moduls (wenige Millisekunden). Synopsis und Beschreibung fuer Suche und Anzeige liest der neue private Helfer `Get-sqmGuiHelpContent` aus der Quelldatei der Funktion. Fenster bis sichtbar: 4,8 s statt 6,5 s mit Einzelladung.
+- Funktionen, die Begleitdateien brauchen (`Get-sqmString`, `New-sqmOlaMaintenanceJobs`, `Invoke-sqmSignModule`, `Show-sqmToolGui`), finden sie jetzt ueber die Modulwurzel statt ueber `$PSScriptRoot`, das im Bundle auf einen anderen Ordner zeigt.
+- Pester-Tests laden das Modul ohne Bundle, sonst laege die Code Coverage bei 0 (die Breakpoints sitzen in `Public\*.ps1`).
+
+Geprueft unter Windows PowerShell 5.1: Bundle- und Einzelladung liefern dieselben 224 Exporte, dieselbe `Get-Help`-Synopsis und Parameterzahl fuer jede Funktion, denselben GUI-Suchindex und dieselben Strings. Neubau nach einer geaenderten Datei, Rueckfall bei schreibgeschuetztem Modulordner (kein Bundle, keine Temp-Datei uebrig), echter GUI-Start bis zum sichtbaren Fenster. Nicht geprueft: Import von einer UNC-Freigabe unter `RemoteSigned` (dort sollte ein Ladefehler des Bundles auf Einzelladung zurueckfallen), Import unter `AllSigned`.
+
 ## [1.9.244.0] - 2026-12-01
 
 ### Neue Funktion: Restore-sqmTableFromBackup holt einzelne Tabellen aus dem Backup
