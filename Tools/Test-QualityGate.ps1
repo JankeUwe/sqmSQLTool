@@ -88,6 +88,7 @@ $metricDefinitions = @(
 	@{ Name = 'PssaErrors'; Kind = 'Floor'; Higher = $false; Text = 'PSScriptAnalyzer Severity Error' }
 	@{ Name = 'ManifestExportDrift'; Kind = 'Floor'; Higher = $false; Text = 'Public-Funktion nicht in FunctionsToExport oder Export ohne Definition' }
 	@{ Name = 'CustomerTerms'; Kind = 'Floor'; Higher = $false; Text = 'Kundennamen aus customer-terms.txt im oeffentlichen Repo' }
+	@{ Name = 'CustomerTermExceptions'; Kind = 'Ratchet'; Higher = $false; Text = 'Vom Benutzer freigegebene Kundennamen (Zeile mit # sqm-allow-customer-term: <Grund>)' }
 	@{ Name = 'BomMissing'; Kind = 'Floor'; Higher = $false; Text = 'PowerShell-Dateien ohne UTF-8 BOM' }
 	@{ Name = 'UnscopedParameterSetMix'; Kind = 'Floor'; Higher = $false; Text = 'Parameter mit benanntem Set UND unscoped [Parameter()]' }
 	@{ Name = 'PssaWarnings'; Kind = 'Ratchet'; Higher = $false; Text = 'PSScriptAnalyzer Severity Warning' }
@@ -368,6 +369,7 @@ if (Test-Path -LiteralPath $CustomerTermsFile)
 	$terms = @(Get-Content -LiteralPath $CustomerTermsFile -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
 	$textFiles = @($allFiles | Where-Object { $_ -match '\.(ps1|psm1|psd1|md|txt|html|json|xml|cmd|yml|sql)$' } | ForEach-Object { Join-Path $root $_ })
 	$items = New-Object System.Collections.Generic.List[string]
+	$allowed = New-Object System.Collections.Generic.List[string]
 	if ($terms.Count)
 	{
 		# Zeilen sind Regex-Fragmente, Gross-/Kleinschreibung zaehlt (Kuerzel in Grossbuchstaben
@@ -380,11 +382,21 @@ if (Test-Path -LiteralPath $CustomerTermsFile)
 			{
 				$lineNo++
 				$m = [regex]::Match($line, $pattern)
-				if ($m.Success) { $items.Add(('{0}:{1}  "{2}"' -f (Get-RelPath $file), $lineNo, $m.Value)) }
+				if (-not $m.Success) { continue }
+				# Ausdruecklich freigegebene Zeile (Entscheidung des Benutzers, Grund im Marker):
+				# keine Verletzung der Untergrenze, aber als Ratsche gezaehlt, damit weitere
+				# Ausnahmen nicht unbemerkt dazukommen.
+				if ($line -match '#\s*sqm-allow-customer-term:\s*\S')
+				{
+					$allowed.Add(('{0}:{1}  "{2}"' -f (Get-RelPath $file), $lineNo, $m.Value))
+					continue
+				}
+				$items.Add(('{0}:{1}  "{2}"' -f (Get-RelPath $file), $lineNo, $m.Value))
 			}
 		}
 	}
 	Add-GateResult 'CustomerTerms' $items.Count $items
+	Add-GateResult 'CustomerTermExceptions' $allowed.Count $allowed
 }
 else
 {

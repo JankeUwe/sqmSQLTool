@@ -67,8 +67,9 @@
 .PARAMETER ExcludeJobPrefix
     Agent jobs whose name starts with one of these prefixes (case-insensitive) are left out
     completely: not in the job list and not in the job count. Default: the configuration value
-    ProviderInventoryExcludeJobPrefix (Set-sqmConfig -ProviderInventoryExcludeJobPrefix, or the
-    site profile), empty = all jobs. -ExcludeJobPrefix @() switches the filter off for one run.
+    ProviderInventoryExcludeJobPrefix (preset in the module, change with Set-sqmConfig
+    -ProviderInventoryExcludeJobPrefix or in the site profile), empty = all jobs.
+    -ExcludeJobPrefix @() switches the filter off for one run.
 
 .PARAMETER SkipSecurity
     Do not collect logins, database users, roles and permissions.
@@ -93,10 +94,10 @@
     Do not open the HTML file after the scan.
 
 .PARAMETER HideDatabaseOwner
-    Hides the real database owner: every database owner is written as 'sa'. Use this when the sa
-    login has been renamed and the new name must not appear in documents for third parties. Agent
-    job owners that are the sa login (SID 0x01) are also written as 'sa'. Other job owners and the
-    security section (logins, users) are not changed; the security section stays internal anyway.
+    Hides the real owners: every database owner and every SQL Agent job owner is written as 'sa'.
+    Use this so that no internal accounts (renamed sa login, personal or service accounts) appear
+    in documents for third parties. The security section (logins, users) is not changed; the
+    viewer removes it from the provider export anyway.
 
 .PARAMETER AllReplicas
     Default $true. Applies only when an instance is part of an AlwaysOn availability group: the
@@ -123,7 +124,7 @@
 
 .EXAMPLE
     Get-sqmProviderInventory -HideDatabaseOwner
-    The sa login is renamed: every database owner appears as 'sa', the real name stays hidden.
+    Every database and job owner appears as 'sa', no internal account names leave the house.
 
 .NOTES
     Run as local administrator for complete OS data (volumes, services, power plan).
@@ -927,7 +928,7 @@ function Get-sqmProviderInventory
 			{
 				$jobs = @(Invoke-Section 'agent.jobs' {
 						Invoke-Q $conn @'
-	SELECT j.job_id, j.name, j.enabled, CASE WHEN {HIDESA} = 1 AND j.owner_sid = 0x01 THEN N'sa' ELSE SUSER_SNAME(j.owner_sid) END AS owner_name, c.name AS category, j.date_created, j.date_modified,
+	SELECT j.job_id, j.name, j.enabled, CASE WHEN {HIDESA} = 1 THEN N'sa' ELSE SUSER_SNAME(j.owner_sid) END AS owner_name, c.name AS category, j.date_created, j.date_modified,
 	 (SELECT COUNT(*) FROM msdb.dbo.sysjobsteps s WHERE s.job_id = j.job_id) AS step_count
 	FROM msdb.dbo.sysjobs j LEFT JOIN msdb.dbo.syscategories c ON c.category_id = j.category_id
 '@.Replace('{HIDESA}', $(if ($HideDatabaseOwner) { '1' } else { '0' }))

@@ -44,6 +44,7 @@ Duerfen nicht schlechter werden als die Baseline. Kein Zielwert, nur eine Richtu
 | `PublicWithoutTest` | runter | exportierte Funktionen, die in `tests\` nirgends vorkommen |
 | `BareShouldThrow` | runter | `Should -Throw` ohne `-ExpectedMessage`: beweist nicht, *warum* es wirft |
 | `SkippedTests` | runter | `It -Skip`, `Set-ItResult -Skipped/-Inconclusive` |
+| `CustomerTermExceptions` | runter | Zeilen mit einem Kundennamen, die der Benutzer ausdruecklich freigegeben hat: Marker `# sqm-allow-customer-term: <Grund>` in derselben Zeile. Zaehlt nicht gegen `CustomerTerms`, jede neue Ausnahme verschlechtert aber diese Ratsche und braucht `-AcceptRegression`. Den Marker nie ohne Freigabe des Benutzers setzen. |
 | `CoveragePercent` | hoch | Code Coverage `Public\` (nur mit `-Pester`). Toleranz 1 Prozentpunkt: der Wert schwankt ohne Codeaenderung (29,03 / 28,49 bei identischem Stand). Die Baseline steigt nur bei Verbesserung. |
 
 ## Aendern der Baseline

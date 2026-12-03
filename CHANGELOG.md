@@ -1,5 +1,21 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.248.0] - 2026-12-03
+
+### Geaendert: Provider-Inventar laesst die Betriebs-Jobs des bisherigen Betreibers standardmaessig aus
+
+`ProviderInventoryExcludeJobPrefix` ist jetzt im Modul mit dem Jobpraefix des bisherigen Betreibers vorbelegt (siehe `sqmSQLTool.psm1`), statt leer. `Get-sqmProviderInventory` laesst diese Jobs damit ohne weitere Einstellung aus. Aendern wie bisher mit `Set-sqmConfig -ProviderInventoryExcludeJobPrefix` oder im Standort-Profil, `@()` schaltet den Filter ab.
+
+### Erweitert: -HideDatabaseOwner setzt auch alle Job-Owner auf sa
+
+Bisher stand mit `-HideDatabaseOwner` nur bei Datenbanken und bei Jobs des sa-Kontos (SID 0x01) `sa` als Owner, andere Job-Owner blieben sichtbar. Weil die Agent-Jobs seit 1.9.246.0 standardmaessig erfasst werden, gelangten so interne Konten (persoenliche Konten, Dienstkonten) in die Unterlagen fuer Dritte. Jetzt steht mit dem Schalter bei jeder Datenbank und jedem Job `sa`. Der Security-Teil bleibt unveraendert, ihn entfernt der Viewer beim Provider-Export ohnehin.
+
+### Quality Gate: freigegebene Ausnahmen fuer Kundennamen
+
+Fuer die Vorbelegung oben steht ein Kundenkuerzel im Code. Damit das nicht gegen die Untergrenze `CustomerTerms` verstoesst, gibt es den Zeilen-Marker `# sqm-allow-customer-term: <Grund>`. Markierte Zeilen zaehlt die neue Ratsche `CustomerTermExceptions` (Baseline 1); jede weitere Ausnahme verschlechtert sie und braucht eine ausdrueckliche Freigabe. Der Pester-Test "Keine Kundenkennungen im Code" beachtet denselben Marker und prueft das generierte Funktions-Bundle nicht mehr mit.
+
+Geprueft live unter Windows PowerShell 5.1 gegen SQL Server 2025 (Linux-Container) mit einer Datenbank und zwei Jobs im Besitz eines eigens angelegten SQL-Logins: ohne Einstellung fehlt der Job mit dem Praefix; mit `-HideDatabaseOwner` stehen Datenbank- und Job-Owner auf `sa` und der Login-Name kommt weder in der JSON- noch in der HTML-Datei vor; mit `-ExcludeJobPrefix @()` sind beide Jobs wieder da.
+
 ## [1.9.247.0] - 2026-12-03
 
 ### Korrektur: Provider-Inventar zeigt in der GUI nur noch -SkipAgentJobs

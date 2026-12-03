@@ -60,12 +60,12 @@ Describe 'Get-sqmProviderInventory' {
         $def.DefaultValue.Extent.Text | Should -Be '$true'
     }
 
-    It 'hat -HideDatabaseOwner: DB-Owner fest sa, Job-Owner nur bei SID 0x01' {
+    It 'hat -HideDatabaseOwner: DB-Owner und alle Job-Owner fest sa' {
         $c = Get-Command Get-sqmProviderInventory
         $c.Parameters['HideDatabaseOwner'].ParameterType.Name | Should -Be 'SwitchParameter'
         $src = $c.ScriptBlock.Ast.Extent.Text
         $src | Should -Match ([regex]::Escape("N'sa' AS owner_name FROM sys.databases"))
-        $src | Should -Match ([regex]::Escape("CASE WHEN {HIDESA} = 1 AND j.owner_sid = 0x01 THEN N'sa'"))
+        $src | Should -Match ([regex]::Escape("CASE WHEN {HIDESA} = 1 THEN N'sa' ELSE SUSER_SNAME(j.owner_sid) END"))
         $src | Should -Match ([regex]::Escape('hide_database_owner = [bool]$HideDatabaseOwner'))
     }
 

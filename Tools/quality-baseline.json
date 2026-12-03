@@ -1,6 +1,7 @@
 {
     "comment":  "Ratsche fuer Tools/Test-QualityGate.ps1. Nur ueber das Skript aendern, siehe CONSTRAINTS.md.",
     "metrics":  {
+                    "CustomerTermExceptions":  1,
                     "PssaWarnings":  844,
                     "EmptyCatch":  114,
                     "SuppressMessage":  0,

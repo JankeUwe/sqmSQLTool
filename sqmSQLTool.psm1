@@ -82,9 +82,9 @@ $script:sqmModuleConfig = @{
 	)
 	SsrsInstallerPath     = $null
 	# Get-sqmProviderInventory: Agent-Jobs, deren Name mit einem dieser Praefixe beginnt, werden
-	# nicht ausgegeben (z.B. Betriebs-Jobs des Dienstleisters). Leer = alle Jobs. Setzen per
+	# nicht ausgegeben (Betriebs-Jobs des bisherigen Dienstleisters). Leer = alle Jobs. Aendern per
 	# Set-sqmConfig -ProviderInventoryExcludeJobPrefix oder im Standort-Profil (Config).
-	ProviderInventoryExcludeJobPrefix = @()
+	ProviderInventoryExcludeJobPrefix = @('FITS') # sqm-allow-customer-term: Standard-Jobpraefix fuer das Provider-Inventar, vom Benutzer am 2026-12-03 freigegeben
 	# Freigabelaufwerk mit einer vorab gepackten dbatools + dbatools.library-Baseline, fuer
 	# Umgebungen ohne PSGallery-Zugriff (siehe Install.ps1 Schritt 5b). $null = PSGallery nutzen.
 	DbatoolsSharePath     = $null

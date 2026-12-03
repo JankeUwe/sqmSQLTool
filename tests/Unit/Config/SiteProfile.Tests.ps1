@@ -165,9 +165,12 @@ Describe 'Keine Kundenkennungen im Code' {
         $markers = @(('FI' + '-TS'), ('750' + '84'), ('\bFI' + 'TS\b'), ('OFFICE' + 'LAN'), ('izt' + '0504'), ('DWP' + '1W'), ('SUEB' + '0'))
         $pattern = $markers -join '|'
         $files = Get-ChildItem -Path $script:ModuleRoot -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1', '*.cmd', '*.json' |
-            Where-Object { $_.FullName -notmatch '\\(bin|\.git|Docs)\\' -and $_.Name -ne 'sqmSQLTool.site.json' }
+            Where-Object { $_.FullName -notmatch '\\(bin|\.git|Docs)\\' -and $_.Name -notin @('sqmSQLTool.site.json', 'sqmSQLTool.bundle.ps1') }
         $hits = foreach ($f in $files) {
+            # Zeilen mit '# sqm-allow-customer-term: <Grund>' sind vom Benutzer freigegeben
+            # (das Quality Gate zaehlt sie als eigene Kennzahl CustomerTermExceptions).
             Select-String -Path $f.FullName -Pattern $pattern -CaseSensitive |
+                Where-Object { $_.Line -notmatch '#\s*sqm-allow-customer-term:\s*\S' } |
                 ForEach-Object { "$($f.Name):$($_.LineNumber)" }
         }
         $hits | Should -BeNullOrEmpty
