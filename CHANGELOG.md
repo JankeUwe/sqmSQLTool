@@ -1,5 +1,13 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.249.0] - 2026-12-05
+
+### Korrektur: Get-sqmDistributedAgHealth lieferte nie einen Bericht
+
+Die DAG-Abfrage verwies auf einen Alias `dag.`, der nie gejoint war. Jeder Aufruf endete daher mit einem SQL-Fehler statt mit einem Bericht. Die Gegenseite (sekundaere Member-AG) wird jetzt per `OUTER APPLY` ermittelt, die LSN-Werte kommen aus `sys.dm_hadr_database_replica_states` (mit `group_id` im Join), der DAG-Synchronisationsstatus wird aus `synchronization_state_desc` abgeleitet. Ausserdem stand im TXT-Bericht bei "DAGs vorhanden" statt der Zahl der Typname von `Measure-Object`, und Zeilen ohne Datenbank (DBNull) wurden als Datenbank mitgezaehlt.
+
+Geprueft live unter Windows PowerShell 5.1 gegen eine Distributed AG zwischen zwei SQL Server 2022 Containern (CLUSTER_TYPE=NONE): auf beiden Instanzen Status OK, TXT- und HTML-Bericht mit korrekter DAG-Anzahl und Datenbankliste. Ein neuer Unit-Test sichert Abfrage und Zaehlung ab.
+
 ## [1.9.248.0] - 2026-12-03
 
 ### Geaendert: Provider-Inventar laesst die Betriebs-Jobs des bisherigen Betreibers standardmaessig aus

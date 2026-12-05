@@ -111,13 +111,14 @@ SELECT
     ars.role_desc                              AS Role,
     ars.connected_state_desc                   AS ConnectionState,
     ars.synchronization_health_desc            AS SyncHealth,
-    dag.secondary_availability_group_name      AS SecondaryAgName,
-    dag.secondary_replica_server_name          AS SecondaryReplicaName,
-    dag.last_hardened_lsn                      AS LastHardenedLsn,
-    dag.last_redone_lsn                        AS LastRedoneLsn,
-    dag.last_sent_lsn                          AS LastSentLsn,
+    sec.replica_server_name                    AS SecondaryAgName,
+    sec.endpoint_url                           AS SecondaryReplicaName,
+    adbrs.last_hardened_lsn                    AS LastHardenedLsn,
+    adbrs.last_redone_lsn                      AS LastRedoneLsn,
+    adbrs.last_sent_lsn                        AS LastSentLsn,
     (CASE
-        WHEN dag.last_hardened_lsn = dag.last_sent_lsn THEN 'Synchronized'
+        WHEN adbrs.database_id IS NULL THEN ''
+        WHEN adbrs.synchronization_state_desc = 'SYNCHRONIZED' THEN 'Synchronized'
         ELSE 'Synchronizing'
      END)                                       AS DagSyncState,
     DB_NAME(adbrs.database_id)                 AS DatabaseName,
@@ -125,7 +126,14 @@ SELECT
 FROM sys.availability_groups ag
 JOIN sys.availability_replicas ar ON ar.group_id = ag.group_id
 JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_id
-LEFT JOIN sys.dm_hadr_database_replica_states adbrs ON adbrs.replica_id = ar.replica_id
+LEFT JOIN sys.dm_hadr_database_replica_states adbrs ON adbrs.replica_id = ar.replica_id AND adbrs.group_id = ag.group_id
+-- Mitglieds-AG mit der Rolle SECONDARY (Forwarder); auf dem Forwarder selbst fehlt der Zustand der
+-- Gegenseite, dann die nicht-lokale Mitglieds-AG
+OUTER APPLY (SELECT TOP (1) ar2.replica_server_name, ar2.endpoint_url
+             FROM sys.availability_replicas ar2
+             LEFT JOIN sys.dm_hadr_availability_replica_states s2 ON s2.replica_id = ar2.replica_id
+             WHERE ar2.group_id = ag.group_id
+             ORDER BY CASE WHEN s2.role_desc = 'SECONDARY' THEN 0 WHEN ISNULL(s2.is_local, 0) = 0 THEN 1 ELSE 2 END) sec
 WHERE ag.is_distributed = 1
 ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.database_id);
 "@
@@ -150,7 +158,7 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 					"================================================================"
 					"Instanz       : $instance"
 					"Erstellt      : $timestamp"
-					"DAGs vorhanden: $($dagRows | Select-Object -Unique PrimaryAgName | Measure-Object).Count"
+					"DAGs vorhanden: $(($dagRows | Select-Object -Unique PrimaryAgName | Measure-Object).Count)"
 					"================================================================`n"
 				)
 
@@ -183,7 +191,7 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 					$reportContent += "`nDATABASES:"
 					$reportContent += "-" * 80
 
-					$databases = $agGroup.Group | Where-Object { $_.DatabaseName } | Select-Object DatabaseName, DbSyncState -Unique
+					$databases = $agGroup.Group | Where-Object { $_.DatabaseName -and $_.DatabaseName -isnot [System.DBNull] } | Select-Object DatabaseName, DbSyncState -Unique
 					foreach ($db in $databases)
 					{
 						$reportContent += "$($db.DatabaseName)  [$($db.DbSyncState)]"
@@ -224,7 +232,7 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 					Timestamp = $timestamp
 					DistributedAgCount = ($dagRows | Select-Object -Unique PrimaryAgName | Measure-Object).Count
 					ReplicaCount = ($dagRows | Select-Object -Unique ReplicaName | Measure-Object).Count
-					DatabaseCount = ($dagRows | Where-Object { $_.DatabaseName } | Select-Object -Unique DatabaseName | Measure-Object).Count
+					DatabaseCount = ($dagRows | Where-Object { $_.DatabaseName -and $_.DatabaseName -isnot [System.DBNull] } | Select-Object -Unique DatabaseName | Measure-Object).Count
 					Status = 'OK'
 					TxtFile = $reportFile
 					CsvFile = $csvFile
