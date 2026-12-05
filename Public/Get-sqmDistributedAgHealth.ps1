@@ -65,12 +65,12 @@ function Get-sqmDistributedAgHealth
 
 		if (-not (Get-Module -ListAvailable -Name dbatools))
 		{
-			$errMsg = "dbatools-Modul nicht gefunden. Installiere mit: Install-Module dbatools -Force"
+			$errMsg = "dbatools module not found. Install it with: Install-Module dbatools -Force"
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 			throw $errMsg
 		}
 
-		Invoke-sqmLogging -Message "Starte $functionName mit OutputPath: $OutputPath" -FunctionName $functionName -Level "INFO"
+		Invoke-sqmLogging -Message "Starting $functionName with OutputPath: $OutputPath" -FunctionName $functionName -Level "INFO"
 
 		if (-not (Test-Path $OutputPath))
 		{
@@ -96,7 +96,7 @@ function Get-sqmDistributedAgHealth
 
 				if ($sqlMajorVersion -lt 13)
 				{
-					Invoke-sqmLogging -Message "[$instance] Distributed AG erfordert SQL Server 2016 oder hoehter. Gefunden: $sqlMajorVersion" -FunctionName $functionName -Level "WARNING"
+					Invoke-sqmLogging -Message "[$instance] Distributed AG requires SQL Server 2016 or later. Found: $sqlMajorVersion" -FunctionName $functionName -Level "WARNING"
 					continue
 				}
 
@@ -141,7 +141,7 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 
 				if (-not $dagRows)
 				{
-					Invoke-sqmLogging -Message "[$instance] Keine Distributed AlwaysOn-Gruppen vorhanden." -FunctionName $functionName -Level "INFO"
+					Invoke-sqmLogging -Message "[$instance] No Distributed Always On groups present." -FunctionName $functionName -Level "INFO"
 					continue
 				}
 
@@ -157,8 +157,8 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 					"$(Get-sqmReportReference)"
 					"================================================================"
 					"Instanz       : $instance"
-					"Erstellt      : $timestamp"
-					"DAGs vorhanden: $(($dagRows | Select-Object -Unique PrimaryAgName | Measure-Object).Count)"
+					"Created       : $timestamp"
+					"DAGs present  : $(($dagRows | Select-Object -Unique PrimaryAgName | Measure-Object).Count)"
 					"================================================================`n"
 				)
 
@@ -222,10 +222,10 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 						"<table><tr><th>Sync Health</th><th>Replica</th><th>Role</th><th>Availability Mode</th><th>Connection</th></tr>" +
 						($rowsHtml -join '') + "</table>"
 				}
-				$html = ConvertTo-sqmHtmlReport -Title "Distributed AG Health - $instance" -Subtitle "Erstellt: $timestamp" -BodyHtml ($bodySections -join '')
+				$html = ConvertTo-sqmHtmlReport -Title "Distributed AG Health - $instance" -Subtitle "Created: $timestamp" -BodyHtml ($bodySections -join '')
 				$html | Out-File -FilePath $htmlFile -Encoding UTF8 -Force
 
-				Invoke-sqmLogging -Message "[$instance] Reports erstellt: TXT=$reportFile CSV=$csvFile HTML=$htmlFile" -FunctionName $functionName -Level "INFO"
+				Invoke-sqmLogging -Message "[$instance] Reports created: TXT=$reportFile CSV=$csvFile HTML=$htmlFile" -FunctionName $functionName -Level "INFO"
 
 				$result = [PSCustomObject]@{
 					SqlInstance = $instance
@@ -246,7 +246,7 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 			}
 			catch
 			{
-				$errMsg = "Fehler beim Lesen Distributed AG-Status von [$instance]: $($_.Exception.Message)"
+				$errMsg = "Error reading the Distributed AG state of [$instance]: $($_.Exception.Message)"
 				Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 
 				if ($EnableException) { throw }

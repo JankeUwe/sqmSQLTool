@@ -103,7 +103,7 @@ function Invoke-sqmDistributedFailover
 	begin
 	{
 		$functionName = $MyInvocation.MyCommand.Name
-		Invoke-sqmLogging -Message "Starte $functionName fuer [$SqlInstance] AG=$AvailabilityGroupName" -FunctionName $functionName -Level "INFO"
+		Invoke-sqmLogging -Message "Starting $functionName for [$SqlInstance] AG=$AvailabilityGroupName" -FunctionName $functionName -Level "INFO"
 
 		if (-not (Test-Path $OutputPath))
 		{
@@ -133,7 +133,7 @@ function Invoke-sqmDistributedFailover
 		{
 			if (-not $TargetInstance)
 			{
-				throw "TargetInstance fehlt: Fuer das Failover einer Distributed AG werden beide Seiten benoetigt (Instanz des Forwarders)."
+				throw "TargetInstance is missing: the failover of a Distributed AG needs both sides (the forwarder instance)."
 			}
 
 			# Step 1: Beide AGs der Distributed AG und ihre Rolle ermitteln
@@ -147,15 +147,15 @@ WHERE ag.name = @n AND ag.is_distributed = 1
 
 			if ($dagInfo.Count -ne 2)
 			{
-				throw "Distributed AG '$AvailabilityGroupName' auf [$SqlInstance] nicht gefunden oder unvollstaendig ($($dagInfo.Count) statt 2 Mitglieder)."
+				throw "Distributed AG '$AvailabilityGroupName' not found on [$SqlInstance] or incomplete ($($dagInfo.Count) instead of 2 members)."
 			}
 			$localAg = ($dagInfo | Where-Object { $_.IsLocal -eq $true -or $_.IsLocal -eq 1 } | Select-Object -First 1).AgName
 			$remoteAg = ($dagInfo | Where-Object { $_.AgName -ne $localAg } | Select-Object -First 1).AgName
 			if (-not $localAg -or -not $remoteAg)
 			{
-				throw "Lokale AG der Distributed AG konnte auf [$SqlInstance] nicht bestimmt werden. Ist [$SqlInstance] der aktuelle globale Primary?"
+				throw "Could not determine the local AG of the Distributed AG on [$SqlInstance]. Is [$SqlInstance] the current global primary?"
 			}
-			& $note 'Pruefe Distributed AG' 'OK' "Lokal [$localAg] -> Ziel [$remoteAg]"
+			& $note 'Checking Distributed AG' 'OK' "Lokal [$localAg] -> Ziel [$remoteAg]"
 
 			# Step 2: Bereitschaft (nicht beim Rollback)
 			if (-not $isRollback)
@@ -164,23 +164,23 @@ WHERE ag.name = @n AND ag.is_distributed = 1
 				$ready = Test-sqmDagFailoverReady -Snapshot $snap
 				if (-not $ready.Ready)
 				{
-					throw "Failover NICHT empfohlen: $($ready.Reasons -join ' | ')"
+					throw "Failover NOT recommended: $($ready.Reasons -join ' | ')"
 				}
-				& $note 'Bereitschaft' 'OK' "$($ready.DatabaseCount) Datenbank(en) bereit"
+				& $note 'Bereitschaft' 'OK' "$($ready.DatabaseCount) database(s) ready"
 			}
 			else
 			{
-				Invoke-sqmLogging -Message "ROLLBACK-Modus: Bereitschaftspruefung wird uebersprungen." -FunctionName $functionName -Level "WARNING"
+				Invoke-sqmLogging -Message "ROLLBACK mode: readiness check is skipped." -FunctionName $functionName -Level "WARNING"
 			}
 
 			# Step 3: Bestaetigung (wenn nicht -Force)
 			$timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 			if ((-not $Force -or $WhatIfPreference) -and -not $PSCmdlet.ShouldProcess("$AvailabilityGroupName ($SqlInstance -> $TargetInstance)", "$direction durchfuehren"))
 			{
-				Invoke-sqmLogging -Message "$direction abgebrochen durch Benutzer/WhatIf" -FunctionName $functionName -Level "INFO"
+				Invoke-sqmLogging -Message "$direction cancelled by user/WhatIf" -FunctionName $functionName -Level "INFO"
 				return [PSCustomObject]@{
 					Status = $(if ($WhatIfPreference) { 'WHATIF' } else { 'CANCELLED' })
-					Message = "$direction abgebrochen"
+					Message = "$direction cancelled"
 					Timestamp = Get-Date
 					Steps = $steps
 				}
@@ -193,7 +193,7 @@ WHERE ag.name = @n AND ag.is_distributed = 1
 			Invoke-DbaQuery -EnableException @connParams -Query $modeSql
 			$modeChanged = $true
 			Invoke-DbaQuery -EnableException @targetParams -Query $modeSql
-			& $note 'Synchronous Commit' 'OK' 'Beide Seiten auf SYNCHRONOUS_COMMIT'
+			& $note 'Synchronous Commit' 'OK' 'Both sides to SYNCHRONOUS_COMMIT'
 
 			# Step 5: Auf SYNCHRONIZED warten
 			$deadline = (Get-Date).AddSeconds($SyncTimeoutSeconds)
@@ -209,9 +209,9 @@ WHERE ag.name = @n AND ag.is_distributed = 1
 
 			if (-not $synced)
 			{
-				throw "Die Datenbanken wurden innerhalb von $SyncTimeoutSeconds Sekunden nicht SYNCHRONIZED. Es wurde nichts umgeschaltet."
+				throw "The databases did not reach SYNCHRONIZED within $SyncTimeoutSeconds seconds. Nothing was switched."
 			}
-			& $note 'Synchronisiert' 'OK' 'Alle Datenbanken SYNCHRONIZED'
+			& $note 'Synchronisiert' 'OK' 'All databases SYNCHRONIZED'
 
 			# Step 5b: Commit-LSN beider Seiten gleich, solange die Daten noch fliessen
 			$lsnParams = @{ SourceInstance = $SqlInstance; SourceAg = $localAg; TargetInstance = $TargetInstance; TargetAg = $remoteAg; TimeoutSeconds = $LsnTimeoutSeconds }
@@ -219,30 +219,30 @@ WHERE ag.name = @n AND ag.is_distributed = 1
 			$lsn = Wait-sqmDagCommitLsnEqual @lsnParams
 			if (-not $lsn.Equal)
 			{
-				throw "Die Commit-LSN beider Seiten stimmt nach $LsnTimeoutSeconds Sekunden nicht ueberein: $($lsn.Differences -join ' ') Es wurde nichts umgeschaltet."
+				throw "The commit LSN of both sides still differs after $LsnTimeoutSeconds seconds: $($lsn.Differences -join ' ') Nothing was switched."
 			}
-			& $note 'Commit-LSN gleich' 'OK' 'Beide Seiten auf demselben Stand'
+			& $note 'Commit-LSN gleich' 'OK' 'Both sides at the same commit LSN'
 
 			# Step 6: Alten Primary auf SECONDARY
 			Invoke-DbaQuery -EnableException @connParams -Query "ALTER AVAILABILITY GROUP [$AvailabilityGroupName] SET (ROLE = SECONDARY)"
 			$rolesSwitched = $true
-			& $note 'Alter Primary Secondary' 'OK' "[$localAg] ist Secondary"
+			& $note 'Alter Primary Secondary' 'OK' "[$localAg] is secondary"
 
 			# Step 6b: Pruefung nach Microsoft vor dem FORCE_FAILOVER. Weicht der Stand ab, den alten Primary
 			# zurueckholen: er hat alle Daten, das FORCE_FAILOVER dort verliert nichts.
 			$lsn = Wait-sqmDagCommitLsnEqual @lsnParams
 			if (-not $lsn.Equal)
 			{
-				$why = "Die Commit-LSN beider Seiten stimmt nach SET ROLE = SECONDARY nicht ueberein: $($lsn.Differences -join ' ')"
+				$why = "The commit LSN of both sides differs after SET ROLE = SECONDARY: $($lsn.Differences -join ' ')"
 				Invoke-DbaQuery -EnableException @connParams -Query "ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS"
 				$rolesSwitched = $false
-				& $note 'Alter Primary zurueck' 'OK' "[$localAg] ist wieder Primary"
-				throw "$why Der alte Primary [$localAg] wurde wiederhergestellt, es wurde nichts umgeschaltet."
+				& $note 'Alter Primary zurueck' 'OK' "[$localAg] is primary again"
+				throw "$why The old primary [$localAg] was restored, nothing was switched."
 			}
-			& $note 'Commit-LSN nach SET ROLE' 'OK' 'Beide Seiten identisch'
+			& $note 'Commit LSN after SET ROLE' 'OK' 'Beide Seiten identisch'
 
 			Invoke-DbaQuery -EnableException @targetParams -Query "ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS"
-			& $note 'Neuer Primary' 'OK' "[$remoteAg] ist Primary"
+			& $note 'Neuer Primary' 'OK' "[$remoteAg] is primary"
 
 			# Step 7: Verifikation
 			Start-Sleep -Seconds 3
@@ -256,7 +256,7 @@ WHERE ag.name = @n
 			$newPrimary = $postFailoverStatus | Where-Object { $_.role_desc -eq 'PRIMARY' -and $_.replica_server_name -eq $remoteAg }
 			if (-not $newPrimary)
 			{
-				throw "Nach dem Umschalten ist [$remoteAg] nicht als PRIMARY sichtbar. Zustand auf beiden Seiten pruefen."
+				throw "After the switch [$remoteAg] is not visible as PRIMARY. Check the state on both sides."
 			}
 			& $note 'Verifikation' 'OK' "Rollen: $((($postFailoverStatus | ForEach-Object { "$($_.replica_server_name)=$($_.role_desc)" }) -join ', '))"
 
@@ -272,7 +272,7 @@ WHERE ag.name = @n
 				"Neuer Primary   : $remoteAg ($TargetInstance)"
 				"Status          : SUCCESS"
 				"================================================================"
-				"HINWEIS: Beide Seiten stehen weiter auf SYNCHRONOUS_COMMIT (Voraussetzung fuer ein Rollback)."
+				"NOTE: Both sides stay on SYNCHRONOUS_COMMIT (required for a rollback)."
 				"================================================================"
 			)
 			foreach ($row in $postFailoverStatus)
@@ -301,7 +301,7 @@ WHERE ag.name = @n
 		}
 		catch
 		{
-			$errMsg = "Fehler beim ${direction}: $($_.Exception.Message)"
+			$errMsg = "Error during ${direction}: $($_.Exception.Message)"
 
 			# Aufraeumen: noch nicht umgeschaltet -> Modus zurueck auf ASYNCHRONOUS_COMMIT
 			$recovery = ''
@@ -312,13 +312,13 @@ WHERE ag.name = @n
 				{
 					Invoke-DbaQuery -EnableException @connParams -Query $asyncSql
 					Invoke-DbaQuery -EnableException @targetParams -Query $asyncSql
-					$recovery = ' Der Verfuegbarkeitsmodus wurde auf ASYNCHRONOUS_COMMIT zurueckgesetzt, es wurde nichts umgeschaltet.'
+					$recovery = ' The availability mode was reset to ASYNCHRONOUS_COMMIT, nothing was switched.'
 				}
-				catch { $recovery = " ACHTUNG: Zuruecksetzen auf ASYNCHRONOUS_COMMIT ist fehlgeschlagen ($($_.Exception.Message)); beide Seiten manuell pruefen." }
+				catch { $recovery = " WARNING: Resetting to ASYNCHRONOUS_COMMIT failed ($($_.Exception.Message)); check both sides manually." }
 			}
 			elseif ($rolesSwitched)
 			{
-				$recovery = " KRITISCH: Der alte Primary ist bereits SECONDARY, der neue aber nicht bestaetigt. Commit-LSN beider Seiten pruefen und auf der Seite mit dem neueren Stand ausfuehren (im Zweifel auf dem alten Primary [$SqlInstance], er hat alle Daten): ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS"
+				$recovery = " CRITICAL: The old primary is already SECONDARY, but the new one is not confirmed. Check the commit LSN of both sides and run this on the side with the newer state (if in doubt on the old primary [$SqlInstance], it holds all data): ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS"
 			}
 			$errMsg += $recovery
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"

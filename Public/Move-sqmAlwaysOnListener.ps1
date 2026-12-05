@@ -108,7 +108,7 @@ function Move-sqmAlwaysOnListener
 		try
 		{
 			# Step 1: Get listener details from source AG
-			Invoke-sqmLogging -Message "Lade Listener von [$SourceAgName]" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Loading listener of [$SourceAgName]" -FunctionName $functionName -Level "INFO"
 
 			$getListenerQuery = @"
 SELECT
@@ -128,7 +128,7 @@ WHERE agl.group_id = (SELECT group_id FROM sys.availability_groups WHERE name = 
 
 			if (-not $listenerInfo)
 			{
-				throw "Kein Listener auf AG [$SourceAgName] gefunden"
+				throw "No listener found on AG [$SourceAgName]"
 			}
 
 			$listenerDns = $listenerInfo.dns_name
@@ -144,13 +144,13 @@ WHERE agl.group_id = (SELECT group_id FROM sys.availability_groups WHERE name = 
 
 			if ([int]$targetAgCheck.C -eq 0)
 			{
-				throw "Target AG [$TargetAgName] nicht gefunden auf [$TargetInstance]"
+				throw "Target AG [$TargetAgName] not found on [$TargetInstance]"
 			}
 
 			# Step 3: Remove listener from source AG
 			if ($PSCmdlet.ShouldProcess($SourceAgName, "Remove listener $listenerDns"))
 			{
-				Invoke-sqmLogging -Message "Entferne Listener von [$SourceAgName]" -FunctionName $functionName -Level "WARNING"
+				Invoke-sqmLogging -Message "Removing listener from [$SourceAgName]" -FunctionName $functionName -Level "WARNING"
 
 				$removeListenerSql = "ALTER AVAILABILITY GROUP [$SourceAgName] REMOVE LISTENER N'$listenerDns'"
 				Invoke-DbaQuery -EnableException @sourceConnParams -Query $removeListenerSql -ErrorAction Stop
@@ -159,7 +159,7 @@ WHERE agl.group_id = (SELECT group_id FROM sys.availability_groups WHERE name = 
 			}
 
 			# Step 4: Create listener on target AG
-			Invoke-sqmLogging -Message "Erstelle Listener auf [$TargetAgName]" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Creating listener on [$TargetAgName]" -FunctionName $functionName -Level "INFO"
 
 			$createListenerSql = @"
 ALTER AVAILABILITY GROUP [$TargetAgName]
@@ -186,7 +186,7 @@ WHERE agl.group_id = (SELECT group_id FROM sys.availability_groups WHERE name = 
 
 			if (-not $verifyListener)
 			{
-				throw "Listener konnte nicht auf Target AG erstellt werden"
+				throw "Listener could not be created on the target AG"
 			}
 
 			# Step 6: Create report with DNS instructions
@@ -261,7 +261,7 @@ WHERE agl.group_id = (SELECT group_id FROM sys.availability_groups WHERE name = 
 		}
 		catch
 		{
-			$errMsg = "Fehler bei Listener Migration: $($_.Exception.Message)"
+			$errMsg = "Error in listener migration: $($_.Exception.Message)"
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 
 			if ($EnableException) { throw }

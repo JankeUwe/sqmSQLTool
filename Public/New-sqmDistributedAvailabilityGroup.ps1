@@ -150,7 +150,7 @@ function New-sqmDistributedAvailabilityGroup
 		try
 		{
 			# Step 1: Validate primary AG
-			Invoke-sqmLogging -Message "Validiere Primary AG [$PrimaryAgName] auf [$PrimaryInstance]" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Validating primary AG [$PrimaryAgName] on [$PrimaryInstance]" -FunctionName $functionName -Level "INFO"
 
 			$primaryAgQuery = @"
 SELECT
@@ -167,12 +167,12 @@ WHERE ag.name = @AgName AND ars.is_local = 1
 
 			if (-not $primaryAg)
 			{
-				throw "Primary AG '$PrimaryAgName' nicht gefunden oder nicht Primary Role auf [$PrimaryInstance]"
+				throw "Primary AG '$PrimaryAgName' not found or not in the primary role on [$PrimaryInstance]"
 			}
 
 			if ($primaryAg.synchronization_health_desc -ne 'HEALTHY')
 			{
-				throw "Primary AG '$PrimaryAgName' ist nicht HEALTHY: $($primaryAg.synchronization_health_desc)"
+				throw "Primary AG '$PrimaryAgName' is not HEALTHY: $($primaryAg.synchronization_health_desc)"
 			}
 
 			$steps.Add([PSCustomObject]@{
@@ -182,14 +182,14 @@ WHERE ag.name = @AgName AND ars.is_local = 1
 			})
 
 			# Step 2: Validate secondary AG
-			Invoke-sqmLogging -Message "Validiere Secondary AG [$SecondaryAgName] auf [$SecondaryInstance]" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Validating secondary AG [$SecondaryAgName] on [$SecondaryInstance]" -FunctionName $functionName -Level "INFO"
 
 			$secondaryAgQuery = "SELECT name, ars.role_desc FROM sys.availability_groups ag JOIN sys.dm_hadr_availability_replica_states ars ON ars.group_id = ag.group_id WHERE ag.name = @AgName AND ars.is_local = 1"
 			$secondaryAg = Invoke-DbaQuery -EnableException @secondaryConnParams -Query $secondaryAgQuery -SqlParameters @{ AgName = $SecondaryAgName } -ErrorAction Stop
 
 			if (-not $secondaryAg)
 			{
-				throw "Secondary AG '$SecondaryAgName' nicht gefunden auf [$SecondaryInstance]"
+				throw "Secondary AG '$SecondaryAgName' not found on [$SecondaryInstance]"
 			}
 
 			$steps.Add([PSCustomObject]@{
@@ -206,7 +206,7 @@ WHERE ag.name = @AgName AND ars.is_local = 1
 			# Step 3a: Service Account Login + GRANT CONNECT (wenn angegeben)
 			if ($ServiceAccount)
 			{
-				Invoke-sqmLogging -Message "Erstelle Service Account Login und GRANT CONNECT auf beiden Seiten" -FunctionName $functionName -Level "INFO"
+				Invoke-sqmLogging -Message "Creating service account login and GRANT CONNECT on both sides" -FunctionName $functionName -Level "INFO"
 
 				$grantSql = @"
 IF NOT EXISTS (SELECT * FROM sys.server_principals WHERE name = '$ServiceAccount')
@@ -246,7 +246,7 @@ AVAILABILITY GROUP ON
 			$dagExistsPrimary = Invoke-DbaQuery -EnableException @primaryConnParams -Query 'SELECT COUNT(*) AS C FROM sys.availability_groups WHERE is_distributed = 1 AND name = @n' -SqlParameters @{ n = $dagName }
 			if ([int]$dagExistsPrimary.C -gt 0)
 			{
-				$steps.Add([PSCustomObject]@{ Step = 'Create Distributed AG'; Status = 'SKIPPED'; Details = "[$dagName] existiert bereits auf [$PrimaryInstance]" })
+				$steps.Add([PSCustomObject]@{ Step = 'Create Distributed AG'; Status = 'SKIPPED'; Details = "[$dagName] already exists on [$PrimaryInstance]" })
 				Write-Information -MessageData ([PSCustomObject]@{ Step = 'Create Distributed AG'; Status = 'SKIPPED' }) -Tags 'sqmStep'
 			}
 			else
@@ -270,7 +270,7 @@ AVAILABILITY GROUP ON
 				$steps.Add([PSCustomObject]@{
 					Step = 'Grant Create Any Database'
 					Status = 'OK'
-					Details = "AutoSeed benoetigt CREATE ANY DATABASE auf Secondary AG"
+					Details = "Automatic seeding needs CREATE ANY DATABASE on the secondary AG"
 				})
 			}
 
@@ -297,7 +297,7 @@ AVAILABILITY GROUP ON
 			$dagExistsSecondary = Invoke-DbaQuery -EnableException @secondaryConnParams -Query 'SELECT COUNT(*) AS C FROM sys.availability_groups WHERE is_distributed = 1 AND name = @n' -SqlParameters @{ n = $dagName }
 			if ([int]$dagExistsSecondary.C -gt 0)
 			{
-				$steps.Add([PSCustomObject]@{ Step = 'Register Secondary AG'; Status = 'SKIPPED'; Details = "Secondary AG ist bereits Mitglied von [$dagName]" })
+				$steps.Add([PSCustomObject]@{ Step = 'Register Secondary AG'; Status = 'SKIPPED'; Details = "Secondary AG is already a member of [$dagName]" })
 				Write-Information -MessageData ([PSCustomObject]@{ Step = 'Register Secondary AG'; Status = 'SKIPPED' }) -Tags 'sqmStep'
 			}
 			else
@@ -320,7 +320,7 @@ AVAILABILITY GROUP ON
 
 			if ([int]$dagCount.C -eq 0)
 			{
-				throw "Distributed AG konnte nicht erstellt werden (keine DAG auf Primary sichtbar)"
+				throw "Distributed AG could not be created (no DAG visible on the primary)"
 			}
 
 			$steps.Add([PSCustomObject]@{
@@ -366,7 +366,7 @@ AVAILABILITY GROUP ON
 
 			$reportContent -join "`n" | Out-File -FilePath $reportFile -Encoding UTF8 -Force
 
-			Invoke-sqmLogging -Message "Distributed AG erstellt erfolgreich. Report: $reportFile" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Distributed AG created successfully. Report: $reportFile" -FunctionName $functionName -Level "INFO"
 
 			return [PSCustomObject]@{
 				Status = 'SUCCESS'
@@ -388,7 +388,7 @@ AVAILABILITY GROUP ON
 		}
 		catch
 		{
-			$errMsg = "Fehler beim Erstellen Distributed AG: $($_.Exception.Message)"
+			$errMsg = "Error creating the Distributed AG: $($_.Exception.Message)"
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 
 			if ($EnableException) { throw }

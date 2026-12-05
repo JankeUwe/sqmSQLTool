@@ -452,13 +452,13 @@ function Compare-sqmDagCommitLsn
 	if (-not $Source) { $Source = @{} }
 	if (-not $Target) { $Target = @{} }
 	$diff = [System.Collections.Generic.List[string]]::new()
-	if ($Source.Count -eq 0) { $diff.Add('Keine Datenbanken auf der Quellseite gefunden.') }
+	if ($Source.Count -eq 0) { $diff.Add('No databases found on the source side.') }
 	foreach ($db in @($Source.Keys | Sort-Object))
 	{
 		$s = $Source[$db]
-		if (-not $Target.ContainsKey($db)) { $diff.Add("[$db] fehlt auf der Zielseite.") }
-		elseif (-not $s) { $diff.Add("[$db] ohne Commit-LSN auf der Quellseite.") }
-		elseif ($s -ne $Target[$db]) { $diff.Add("[$db] Quelle $s, Ziel $($Target[$db]).") }
+		if (-not $Target.ContainsKey($db)) { $diff.Add("[$db] is missing on the target side.") }
+		elseif (-not $s) { $diff.Add("[$db] has no commit LSN on the source side.") }
+		elseif ($s -ne $Target[$db]) { $diff.Add("[$db] source $s, target $($Target[$db]).") }
 	}
 	return [PSCustomObject]@{ Equal = ($diff.Count -eq 0); Differences = $diff.ToArray() }
 }
@@ -531,13 +531,13 @@ function Test-sqmDagFailoverReady
 	)
 	$reasons = [System.Collections.Generic.List[string]]::new()
 	$remote = @($Snapshot | Where-Object { -not ($_.IsLocal -eq $true -or $_.IsLocal -eq 1) })
-	if ($remote.Count -eq 0) { $reasons.Add('Keine Replikationsdaten der Gegenseite gefunden.') }
+	if ($remote.Count -eq 0) { $reasons.Add('No replication data of the other side found.') }
 	foreach ($r in $remote)
 	{
-		if ($r.Suspended -eq $true -or $r.Suspended -eq 1) { $reasons.Add("[$($r.DatabaseName)] ist suspendiert.") }
-		elseif ($r.SyncState -notin 'SYNCHRONIZED', 'SYNCHRONIZING') { $reasons.Add("[$($r.DatabaseName)] Zustand $($r.SyncState).") }
+		if ($r.Suspended -eq $true -or $r.Suspended -eq 1) { $reasons.Add("[$($r.DatabaseName)] is suspended.") }
+		elseif ($r.SyncState -notin 'SYNCHRONIZED', 'SYNCHRONIZING') { $reasons.Add("[$($r.DatabaseName)] state $($r.SyncState).") }
 		elseif ([int64]$r.SendQueueKB -gt $MaxQueueKB -or [int64]$r.RedoQueueKB -gt $MaxQueueKB)
-		{ $reasons.Add("[$($r.DatabaseName)] Send-Queue $($r.SendQueueKB) KB, Redo-Queue $($r.RedoQueueKB) KB.") }
+		{ $reasons.Add("[$($r.DatabaseName)] send queue $($r.SendQueueKB) KB, redo queue $($r.RedoQueueKB) KB.") }
 	}
 	return [PSCustomObject]@{ Ready = ($reasons.Count -eq 0); Reasons = $reasons.ToArray(); DatabaseCount = $remote.Count }
 }
@@ -625,7 +625,7 @@ function Invoke-sqmDagMigrationUnit
 		$st = if ($r -and $r.PSObject.Properties['Status']) { [string]$r.Status } else { 'SUCCESS' }
 		if ($st -eq 'FAILED')
 		{
-			$msg = if ($r.PSObject.Properties['Error']) { [string]$r.Error } else { 'Schritt fehlgeschlagen.' }
+			$msg = if ($r.PSObject.Properties['Error']) { [string]$r.Error } else { 'Step failed.' }
 			return [PSCustomObject]@{ Ok = $false; Unit = $Unit; Status = $st; Result = $r; Error = (Resolve-sqmDagError -Message $msg) }
 		}
 		return [PSCustomObject]@{ Ok = $true; Unit = $Unit; Status = $st; Result = $r; Error = $null }

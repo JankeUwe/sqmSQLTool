@@ -90,7 +90,7 @@ function Invoke-sqmListenerMigrationPrep
 		try
 		{
 			# Step 1: Get listener details
-			Invoke-sqmLogging -Message "Lade Listener-Informationen von AG [$AvailabilityGroupName]" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Loading listener information of AG [$AvailabilityGroupName]" -FunctionName $functionName -Level "INFO"
 
 			$getListenerQuery = @"
 SELECT
@@ -110,7 +110,7 @@ WHERE agl.group_id = (SELECT group_id FROM sys.availability_groups WHERE name = 
 
 			if (-not $listeners)
 			{
-				throw "Kein Listener auf AG [$AvailabilityGroupName] gefunden. Migration nicht noetig?"
+				throw "No listener found on AG [$AvailabilityGroupName]. Is a migration needed at all?"
 			}
 
 			# Filter by ListenerName if specified
@@ -119,7 +119,7 @@ WHERE agl.group_id = (SELECT group_id FROM sys.availability_groups WHERE name = 
 				$listener = $listeners | Where-Object { $_.dns_name -eq $ListenerName }
 				if (-not $listener)
 				{
-					throw "Listener '$ListenerName' nicht gefunden auf AG [$AvailabilityGroupName]"
+					throw "Listener '$ListenerName' not found on AG [$AvailabilityGroupName]"
 				}
 			}
 			else
@@ -275,7 +275,7 @@ ORDER BY DB_NAME(adc.database_id)
 		}
 		catch
 		{
-			$errMsg = "Fehler bei Listener Migration Preparation: $($_.Exception.Message)"
+			$errMsg = "Error in listener migration preparation: $($_.Exception.Message)"
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 
 			if ($EnableException) { throw }

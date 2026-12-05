@@ -55,7 +55,7 @@ function Test-sqmDistributedAgReadiness
 	begin
 	{
 		$functionName = $MyInvocation.MyCommand.Name
-		Invoke-sqmLogging -Message "Starte $functionName fuer [$SqlInstance]" -FunctionName $functionName -Level "INFO"
+		Invoke-sqmLogging -Message "Starting $functionName for [$SqlInstance]" -FunctionName $functionName -Level "INFO"
 	}
 
 	process
@@ -74,13 +74,13 @@ function Test-sqmDistributedAgReadiness
 			$check1 = [PSCustomObject]@{
 				Check = "Distributed AG existiert"
 				Result = if ($dagCount -gt 0) { 'PASS' } else { 'FAIL' }
-				Details = "DAGs gefunden: $dagCount"
+				Details = "DAGs found: $dagCount"
 			}
 			$checkResults.Add($check1)
 
 			if ($dagCount -eq 0)
 			{
-				Invoke-sqmLogging -Message "Keine Distributed AGs vorhanden" -FunctionName $functionName -Level "WARNING"
+				Invoke-sqmLogging -Message "No Distributed AGs present" -FunctionName $functionName -Level "WARNING"
 				$readinessScore = 0
 			}
 			else
@@ -169,7 +169,7 @@ WHERE group_id IN (SELECT group_id FROM sys.availability_groups WHERE is_distrib
 		}
 		catch
 		{
-			$errMsg = "Fehler bei Readiness-Test: $($_.Exception.Message)"
+			$errMsg = "Error in readiness test: $($_.Exception.Message)"
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 
 			if ($EnableException) { throw }

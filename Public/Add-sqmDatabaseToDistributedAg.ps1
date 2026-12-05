@@ -88,7 +88,7 @@ function Add-sqmDatabaseToDistributedAg
 	begin
 	{
 		$functionName = $MyInvocation.MyCommand.Name
-		Invoke-sqmLogging -Message "Starte $functionName fuer DB=$DatabaseName zu AG=$AvailabilityGroupName" -FunctionName $functionName -Level "INFO"
+		Invoke-sqmLogging -Message "Starting $functionName for DB=$DatabaseName to AG=$AvailabilityGroupName" -FunctionName $functionName -Level "INFO"
 
 		if (-not (Test-Path $BackupPath))
 		{
@@ -104,7 +104,7 @@ function Add-sqmDatabaseToDistributedAg
 		$stepResults = [System.Collections.Generic.List[PSCustomObject]]::new()
 		$timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 
-		if (-not $PSCmdlet.ShouldProcess("$SqlInstance -> $SecondaryInstance", "Datenbank [$DatabaseName] zur Distributed AG [$AvailabilityGroupName] hinzufuegen"))
+		if (-not $PSCmdlet.ShouldProcess("$SqlInstance -> $SecondaryInstance", "Add database [$DatabaseName] to Distributed AG [$AvailabilityGroupName]"))
 		{
 			return [PSCustomObject]@{ Status = 'WHATIF'; DatabaseName = $DatabaseName; AvailabilityGroup = $AvailabilityGroupName; Steps = $stepResults }
 		}
@@ -129,7 +129,7 @@ WHERE ag.name = @ag AND adc.database_name = @db
 				}
 				else
 				{
-					$stepResults.Add([PSCustomObject]@{ Step = 'Add to Source AG'; Status = 'SKIPPED'; Details = 'Datenbank ist bereits Mitglied der Quell-AG' })
+					$stepResults.Add([PSCustomObject]@{ Step = 'Add to Source AG'; Status = 'SKIPPED'; Details = 'Database is already a member of the source AG' })
 				}
 				Write-Information -MessageData ([PSCustomObject]@{ Step = 'Add to Source AG'; Status = 'OK' }) -Tags 'sqmStep'
 
@@ -146,7 +146,7 @@ WHERE ag.name = @ag AND adc.database_name = @db
 
 					Invoke-DbaQuery -EnableException @secConn -QueryTimeout 0 -Query "RESTORE DATABASE [$DatabaseName] FROM DISK = @p WITH NORECOVERY, REPLACE" -SqlParameters @{ p = $bak }
 					Invoke-DbaQuery -EnableException @secConn -QueryTimeout 0 -Query "RESTORE LOG [$DatabaseName] FROM DISK = @p WITH NORECOVERY" -SqlParameters @{ p = $trn }
-					$stepResults.Add([PSCustomObject]@{ Step = 'Restore NORECOVERY'; Status = 'OK'; Details = "auf [$SecondaryInstance]" })
+					$stepResults.Add([PSCustomObject]@{ Step = 'Restore NORECOVERY'; Status = 'OK'; Details = "on [$SecondaryInstance]" })
 					Write-Information -MessageData ([PSCustomObject]@{ Step = 'Restore NORECOVERY'; Status = 'OK' }) -Tags 'sqmStep'
 
 					# 3) Join an die ZIEL-AG (nicht an die Distributed AG)
@@ -156,7 +156,7 @@ WHERE ag.name = @ag AND adc.database_name = @db
 				}
 				else
 				{
-					$stepResults.Add([PSCustomObject]@{ Step = 'Automatic Seeding'; Status = 'OK'; Details = 'Ziel-AG seedet die Datenbank automatisch (CREATE ANY DATABASE vorausgesetzt)' })
+					$stepResults.Add([PSCustomObject]@{ Step = 'Automatic Seeding'; Status = 'OK'; Details = 'Target AG seeds the database automatically (requires CREATE ANY DATABASE)' })
 				}
 
 				return [PSCustomObject]@{
@@ -170,7 +170,7 @@ WHERE ag.name = @ag AND adc.database_name = @db
 			}
 			catch
 			{
-				$errMsg = "Fehler beim Hinzufuegen von [$DatabaseName] zur Distributed AG: $($_.Exception.Message)"
+				$errMsg = "Error adding [$DatabaseName] to the Distributed AG: $($_.Exception.Message)"
 				Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 				if ($EnableException) { throw }
 				return [PSCustomObject]@{ Status = 'FAILED'; DatabaseName = $DatabaseName; AvailabilityGroup = $AvailabilityGroupName; Error = $errMsg; Steps = $stepResults }
@@ -185,7 +185,7 @@ WHERE ag.name = @ag AND adc.database_name = @db
 
 			if ([int]$dbRow.C -eq 0)
 			{
-				throw "Datenbank '$DatabaseName' existiert nicht auf [$SqlInstance]"
+				throw "Database '$DatabaseName' does not exist on [$SqlInstance]"
 			}
 
 			$stepResults.Add([PSCustomObject]@{ Step = 'Verify DB'; Status = 'OK'; Details = "Database exists" })
@@ -280,7 +280,7 @@ WHERE ag.name = @AgName AND DB_NAME(adbrs.database_id) = @DbName
 				$stepResults.Add([PSCustomObject]@{ Step = 'Sync Check'; Status = 'OK'; Details = "State=$syncState, Health=$syncHealth" })
 			}
 
-			Invoke-sqmLogging -Message "[$DatabaseName] erfolgreich zu Distributed AG hinzugefuegt" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "[$DatabaseName] added to the Distributed AG successfully" -FunctionName $functionName -Level "INFO"
 
 			return [PSCustomObject]@{
 				Status = 'SUCCESS'
@@ -295,7 +295,7 @@ WHERE ag.name = @AgName AND DB_NAME(adbrs.database_id) = @DbName
 		}
 		catch
 		{
-			$errMsg = "Fehler beim Hinzufuegen von DB zu Distributed AG: $($_.Exception.Message)"
+			$errMsg = "Error adding the database to the Distributed AG: $($_.Exception.Message)"
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 
 			if ($EnableException) { throw }

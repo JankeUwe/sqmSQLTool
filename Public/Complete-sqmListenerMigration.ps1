@@ -90,14 +90,14 @@ function Complete-sqmListenerMigration
 		try
 		{
 			# Step 1: Verify AG exists
-			Invoke-sqmLogging -Message "Validiere AG [$AvailabilityGroupName] auf [$SqlInstance]" -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Validating AG [$AvailabilityGroupName] on [$SqlInstance]" -FunctionName $functionName -Level "INFO"
 
 			$agCheckQuery = "SELECT COUNT(*) AS C FROM sys.availability_groups WHERE name = @AgName"
 			$agCheck = Invoke-DbaQuery -EnableException @connParams -Query $agCheckQuery -SqlParameters @{ AgName = $AvailabilityGroupName } -ErrorAction Stop
 
 			if ([int]$agCheck.C -eq 0)
 			{
-				throw "AG [$AvailabilityGroupName] nicht gefunden auf [$SqlInstance]"
+				throw "AG [$AvailabilityGroupName] not found on [$SqlInstance]"
 			}
 
 			# Step 2: Get DB status BEFORE listener addition
@@ -127,7 +127,7 @@ ORDER BY DB_NAME(adc.database_id)
 
 			# Step 3: Verify new listener cluster resource is ONLINE
 			# This is a check, not a requirement - listener IP should be resolvable
-			Invoke-sqmLogging -Message "Verifiziere neuen Listener [$ListenerName] ist online..." -FunctionName $functionName -Level "INFO"
+			Invoke-sqmLogging -Message "Verifying that the new listener [$ListenerName] is online..." -FunctionName $functionName -Level "INFO"
 
 			try
 			{
@@ -204,7 +204,7 @@ AND dns_name = @DnsName
 
 			if ([int]$listenerVerify.C -eq 0)
 			{
-				throw "Listener konnte nicht zu AG hinzugefuegt werden. Cluster-Ressource existiert nicht oder Name stimmt nicht ueberein."
+				throw "Listener could not be added to the AG. The cluster resource does not exist or the name does not match."
 			}
 
 			# Step 8: Verify DB status AFTER listener addition
@@ -324,7 +324,7 @@ AND dns_name = @DnsName
 		}
 		catch
 		{
-			$errMsg = "Fehler bei Listener Migration Completion: $($_.Exception.Message)"
+			$errMsg = "Error in listener migration completion: $($_.Exception.Message)"
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
 
 			if ($EnableException) { throw }

@@ -263,7 +263,7 @@ Describe 'Invoke-sqmDistributedFailover' {
     It 'schaltet nicht um, wenn die Commit-LSN schon vor SET ROLE abweicht' {
         Mock Get-sqmDagSyncSnapshot -ModuleName sqmSQLTool { $script:snapOk }
         Mock Get-sqmDagCommitLsn -ModuleName sqmSQLTool { if ($SqlInstance -eq 'T1') { @{ a = '4200000031' } } else { @{ a = '4200000032' } } }
-        { Invoke-sqmDistributedFailover @script:foArgs -Force -LsnTimeoutSeconds 10 } | Should -Throw '*Commit-LSN*nichts umgeschaltet*'
+        { Invoke-sqmDistributedFailover @script:foArgs -Force -LsnTimeoutSeconds 10 } | Should -Throw '*commit LSN*Nothing was switched*'
         ($global:FoStmts | Where-Object { $_ -match 'ROLE = SECONDARY|FORCE_FAILOVER' }).Count | Should -Be 0
         ($global:FoStmts | Where-Object { $_ -match 'ASYNCHRONOUS_COMMIT' }).Count | Should -Be 2
     }
@@ -274,7 +274,7 @@ Describe 'Invoke-sqmDistributedFailover' {
             $global:LsnCalls++
             if ($global:LsnCalls -le 2 -or $SqlInstance -eq 'S1') { @{ a = '4200000032' } } else { @{ a = '4200000031' } }
         }
-        { Invoke-sqmDistributedFailover @script:foArgs -Force -LsnTimeoutSeconds 10 } | Should -Throw '*nach SET ROLE*wiederhergestellt*'
+        { Invoke-sqmDistributedFailover @script:foArgs -Force -LsnTimeoutSeconds 10 } | Should -Throw '*after SET ROLE*was restored*'
         $alter = @($global:FoStmts | Where-Object { $_ -match 'ROLE = SECONDARY|FORCE_FAILOVER|ASYNCHRONOUS_COMMIT' })
         $alter[0] | Should -Match '^S1\|.*ROLE = SECONDARY'
         $alter[1] | Should -Match '^S1\|.*FORCE_FAILOVER_ALLOW_DATA_LOSS'
@@ -290,7 +290,7 @@ Describe 'Invoke-sqmDistributedFailover' {
     }
     It 'bricht bei nicht bereiten Datenbanken ab, ohne etwas zu aendern' {
         Mock Get-sqmDagSyncSnapshot -ModuleName sqmSQLTool { @([PSCustomObject]@{ DatabaseName = 'a'; IsLocal = $false; SyncState = 'NOT SYNCHRONIZING'; Suspended = $false; SendQueueKB = 0; RedoQueueKB = 0 }) }
-        { Invoke-sqmDistributedFailover @script:foArgs -Force } | Should -Throw '*NICHT empfohlen*'
+        { Invoke-sqmDistributedFailover @script:foArgs -Force } | Should -Throw '*NOT recommended*'
         ($global:FoStmts | Where-Object { $_ -match 'ALTER AVAILABILITY GROUP' }).Count | Should -Be 0
     }
     It 'verlangt die Ziel-Instanz' {
@@ -305,7 +305,7 @@ Describe 'Invoke-sqmDistributedFailover' {
             if ($global:Polls -le 1) { return $script:snapOk }   # Bereitschaftspruefung
             @([PSCustomObject]@{ DatabaseName = 'a'; IsLocal = $false; SyncState = 'SYNCHRONIZING'; Suspended = $false; SendQueueKB = 0; RedoQueueKB = 0 })
         }
-        { Invoke-sqmDistributedFailover @script:foArgs -Force -SyncTimeoutSeconds 30 } | Should -Throw '*nicht SYNCHRONIZED*'
+        { Invoke-sqmDistributedFailover @script:foArgs -Force -SyncTimeoutSeconds 30 } | Should -Throw '*did not reach SYNCHRONIZED*'
         ($global:FoStmts | Where-Object { $_ -match 'ROLE = SECONDARY|FORCE_FAILOVER' }).Count | Should -Be 0
         ($global:FoStmts | Where-Object { $_ -match 'ASYNCHRONOUS_COMMIT' }).Count | Should -BeGreaterThan 0
         Remove-Variable Polls -Scope Global -ErrorAction SilentlyContinue
@@ -320,9 +320,9 @@ Describe 'Compare-sqmDagCommitLsn' {
     It 'meldet abweichende, fehlende und leere Werte' {
         $r = InModuleScope sqmSQLTool { Compare-sqmDagCommitLsn -Source @{ a = '10'; b = '20'; c = '' } -Target @{ a = '9'; c = '' } }
         $r.Equal | Should -BeFalse
-        ($r.Differences -join ' ') | Should -Match '\[a\] Quelle 10, Ziel 9'
-        ($r.Differences -join ' ') | Should -Match '\[b\] fehlt auf der Zielseite'
-        ($r.Differences -join ' ') | Should -Match '\[c\] ohne Commit-LSN'
+        ($r.Differences -join ' ') | Should -Match '\[a\] source 10, target 9'
+        ($r.Differences -join ' ') | Should -Match '\[b\] is missing on the target side'
+        ($r.Differences -join ' ') | Should -Match '\[c\] has no commit LSN'
     }
     It 'ist nie gleich ohne Datenbanken' {
         $r = InModuleScope sqmSQLTool { Compare-sqmDagCommitLsn -Source @{} -Target @{} }

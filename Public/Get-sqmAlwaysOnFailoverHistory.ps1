@@ -198,14 +198,14 @@ function Get-sqmAlwaysOnFailoverHistory
 					$getParams = @{ FilterHashtable = $filterApp; ErrorAction = 'Stop' }
 					if ($computer -ne $env:COMPUTERNAME) { $getParams['ComputerName'] = $computer }
 					$appEvents = Get-WinEvent @getParams
-					Invoke-sqmLogging -Message "[$computer] $($appEvents.Count) Event(s) in Application Log gefunden (ID 1480/19407)." `
+					Invoke-sqmLogging -Message "[$computer] $($appEvents.Count) event(s) found in the Application log (ID 1480/19407)." `
 						-FunctionName $functionName -Level 'INFO'
 				}
 				catch [System.Exception]
 				{
 					if ($_.Exception.Message -match 'No events were found')
 					{
-						Invoke-sqmLogging -Message "[$computer] Keine Failover-Events im Application Log seit $($Since.ToString('yyyy-MM-dd'))." `
+						Invoke-sqmLogging -Message "[$computer] No failover events in the Application log since $($Since.ToString('yyyy-MM-dd'))." `
 							-FunctionName $functionName -Level 'INFO'
 						$appEvents = @()
 					}
@@ -269,7 +269,7 @@ function Get-sqmAlwaysOnFailoverHistory
 						$getClParams = @{ FilterHashtable = $filterCluster; ErrorAction = 'Stop' }
 						if ($computer -ne $env:COMPUTERNAME) { $getClParams['ComputerName'] = $computer }
 						$clusterEvents = Get-WinEvent @getClParams
-						Invoke-sqmLogging -Message "[$computer] $($clusterEvents.Count) Cluster-Event(s) (ID 1641) gefunden." `
+						Invoke-sqmLogging -Message "[$computer] $($clusterEvents.Count) cluster event(s) (ID 1641) found." `
 							-FunctionName $functionName -Level 'INFO'
 
 						foreach ($cev in $clusterEvents)
@@ -294,17 +294,17 @@ function Get-sqmAlwaysOnFailoverHistory
 					{
 						if ($_.Exception.Message -match 'No events were found')
 						{
-							Invoke-sqmLogging -Message "[$computer] Keine Cluster-Events (ID 1641) seit $($Since.ToString('yyyy-MM-dd'))." `
+							Invoke-sqmLogging -Message "[$computer] No cluster events (ID 1641) since $($Since.ToString('yyyy-MM-dd'))." `
 								-FunctionName $functionName -Level 'INFO'
 						}
 						elseif ($_.Exception.Message -match 'not an event log')
 						{
-							Invoke-sqmLogging -Message "[$computer] WSFC Operational Log nicht verfuegbar (kein WSFC-Node?)." `
+							Invoke-sqmLogging -Message "[$computer] WSFC operational log not available (not a WSFC node?)." `
 								-FunctionName $functionName -Level 'WARNING'
 						}
 						else
 						{
-							Invoke-sqmLogging -Message "[$computer] Cluster-Log Fehler: $($_.Exception.Message)" `
+							Invoke-sqmLogging -Message "[$computer] Cluster log error: $($_.Exception.Message)" `
 								-FunctionName $functionName -Level 'WARNING'
 						}
 					}
@@ -353,12 +353,12 @@ WHERE ars.is_local = 1
 								Message           = "Aktuelle Rolle seit $($row.RoleStartTime.ToString('yyyy-MM-dd HH:mm:ss')). Replica: $($row.ReplicaName)"
 							})
 						}
-						Invoke-sqmLogging -Message "[$computer] role_start_time fuer $($rows.Count) Replica(s) abgerufen." `
+						Invoke-sqmLogging -Message "[$computer] role_start_time read for $($rows.Count) replica(s)." `
 							-FunctionName $functionName -Level 'INFO'
 					}
 					catch
 					{
-						Invoke-sqmLogging -Message "[$computer] role_start_time konnte nicht abgerufen werden: $($_.Exception.Message)" `
+						Invoke-sqmLogging -Message "[$computer] Could not read role_start_time: $($_.Exception.Message)" `
 							-FunctionName $functionName -Level 'WARNING'
 					}
 				}
@@ -369,13 +369,13 @@ WHERE ars.is_local = 1
 				$sorted = $computerResults | Sort-Object FailoverTime -Descending
 				foreach ($r in $sorted) { $allResults.Add($r) }
 
-				Invoke-sqmLogging -Message "[$computer] $($computerResults.Count) Failover-Ereignis(se) gefunden." `
+				Invoke-sqmLogging -Message "[$computer] $($computerResults.Count) failover event(s) found." `
 					-FunctionName $functionName -Level 'INFO'
 
 				# ----------------------------------------------------------
 				# Ausgabe schreiben
 				# ----------------------------------------------------------
-				if ($PSCmdlet.ShouldProcess($computer, "Failover-Bericht erstellen"))
+				if ($PSCmdlet.ShouldProcess($computer, "Creating failover report"))
 				{
 					if (-not (Test-Path $OutputPath))
 					{
@@ -394,7 +394,7 @@ WHERE ars.is_local = 1
 					$lines.Add('# sqmSQLTool - AlwaysOn Failover-Historie')
 					$lines.Add("# $(Get-sqmReportReference)")
 					$lines.Add("# Computer  : $computer")
-					$lines.Add("# Erstellt  : $timestamp")
+					$lines.Add("# Created  : $timestamp")
 					$lines.Add("# Zeitraum  : ab $($Since.ToString('yyyy-MM-dd HH:mm'))")
 					$lines.Add("# Ereignisse: $($computerResults.Count)")
 					$lines.Add('# ================================================================')
@@ -402,7 +402,7 @@ WHERE ars.is_local = 1
 
 					if ($computerResults.Count -eq 0)
 					{
-						$lines.Add("  Keine Failover-Ereignisse im Zeitraum gefunden.")
+						$lines.Add("  No failover events found in the period.")
 					}
 					else
 					{
@@ -438,19 +438,19 @@ WHERE ars.is_local = 1
 					$bodyHtml = "<p>Zeitraum: ab $($Since.ToString('yyyy-MM-dd HH:mm')) | Ereignisse: $($computerResults.Count)</p>" +
 						"<table><tr><th>Zeitpunkt</th><th>AG</th><th>Neue Rolle</th><th>Typ</th><th>Quelle</th><th>EventId</th><th>Meldung</th></tr>" +
 						($rowsHtml -join '') + "</table>"
-					if ($computerResults.Count -eq 0) { $bodyHtml += "<p>Keine Failover-Ereignisse im Zeitraum gefunden.</p>" }
-					$html = ConvertTo-sqmHtmlReport -Title "AlwaysOn Failover-Historie - $computer" -Subtitle "Erstellt: $timestamp" -BodyHtml $bodyHtml
+					if ($computerResults.Count -eq 0) { $bodyHtml += "<p>No failover events found in the period.</p>" }
+					$html = ConvertTo-sqmHtmlReport -Title "AlwaysOn Failover-Historie - $computer" -Subtitle "Created: $timestamp" -BodyHtml $bodyHtml
 					$html | Out-File -FilePath $htmlFile -Encoding UTF8 -Force
 
 					Invoke-sqmOpenReport -HtmlFile $htmlFile -TxtFile $txtFile -NoOpen:$NoOpen
 
-					Invoke-sqmLogging -Message "[$computer] Bericht erstellt: $txtFile" `
+					Invoke-sqmLogging -Message "[$computer] Report created: $txtFile" `
 						-FunctionName $functionName -Level 'INFO'
 				}
 			}
 			catch
 			{
-				$errMsg = "[$computer] Fehler: $($_.Exception.Message)"
+				$errMsg = "[$computer] Error: $($_.Exception.Message)"
 				Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level 'ERROR'
 				if ($EnableException) { throw }
 				if (-not $ContinueOnError) { throw $_ }

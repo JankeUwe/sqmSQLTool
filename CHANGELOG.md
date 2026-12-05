@@ -1,5 +1,17 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.251.0] - 2026-12-05
+
+### Geaendert: Meldungen der Distributed-AG-Funktionen auf Englisch
+
+Die Laufzeitmeldungen der Funktionen rund um Distributed AGs sind jetzt englisch: Schrittmeldungen, Warnungen, Fehlertexte und die Texte im Rueckgabeobjekt (`Error`, `Reasons`, `Differences`). Damit zeigt sqmDagManager, das diese Meldungen durchreicht, durchgehend en-US. Betroffen sind `New-sqmDistributedAvailabilityGroup`, `Add-sqmDatabaseToDistributedAg`, `Invoke-sqmDistributedFailover`, `Invoke-sqmListenerMigrationPrep`, `Complete-sqmListenerMigration`, `Move-sqmAlwaysOnListener`, `Get-sqmDistributedAgHealth` (auch die Kopfzeilen des Berichts), `Get-sqmAlwaysOnFailoverHistory`, `Test-sqmDistributedAgReadiness` und die DAG-Hilfsfunktionen (Commit-LSN-Vergleich, Bereitschaftsgruende). `Test-sqmDistributedAgMigrationPrerequisite` liefert weiter beide Sprachen, die Schrittmeldung nennt jetzt den englischen Pruefnamen.
+
+Unveraendert deutsch bleiben die Hilfetexte (Get-Help), die zweisprachigen Felder (`MessageDe`, `CauseDe` usw.) und die Oberflaeche von `Show-sqmDistributedAgGui`.
+
+Wer Fehlertexte dieser Funktionen per Textvergleich auswertet, muss die Muster anpassen (zum Beispiel `NOT recommended` statt `NICHT empfohlen`).
+
+Geprueft unter Windows PowerShell 5.1: Unit-Tests der DAG-Funktionen (106 gruen), Quality Gate, live gegen eine Distributed AG zwischen zwei SQL Server 2022 Containern (Commit-LSN-Vergleich mit englischen Abweichungstexten) und der GUI-Durchlauf von sqmDagManager, dessen Protokoll keine deutsche Zeile mehr enthaelt.
+
 ## [1.9.250.0] - 2026-12-05
 
 ### Erweitert: Invoke-sqmDistributedFailover prueft die Commit-LSN beider Seiten

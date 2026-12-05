@@ -126,7 +126,7 @@
 			RemedyDe = $(if ($Pass) { '' } else { $fixDe }); RemedyEn = $(if ($Pass) { '' } else { $fixEn })
 		}
 		$checks.Add($c)
-		Write-Information -MessageData ([PSCustomObject]@{ Step = $Name; Status = $status }) -Tags 'sqmStep'
+		Write-Information -MessageData ([PSCustomObject]@{ Step = (& $trEn $Name); Status = $status }) -Tags 'sqmStep'
 	}
 
 	$q = {

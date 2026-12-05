@@ -48,7 +48,7 @@ Describe 'Get-sqmDistributedAgHealth' {
         $r.Status | Should -Be 'OK'
         $r.DatabaseCount | Should -Be 1
         $txt = Get-Content -LiteralPath $r.TxtFile -Raw
-        $txt | Should -Match 'DAGs vorhanden: 1'
+        $txt | Should -Match 'DAGs present  : 1'
         $txt | Should -Not -Match 'GenericMeasureInfo'
         $txt | Should -Match 'Db1  \[SYNCHRONIZING\]'
         $txt | Should -Not -Match '(?m)^\s*\[\]\s*$'
