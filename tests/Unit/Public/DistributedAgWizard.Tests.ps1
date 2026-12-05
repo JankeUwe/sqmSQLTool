@@ -240,6 +240,8 @@ Describe 'Invoke-sqmDistributedFailover' {
         $script:snapOk = @([PSCustomObject]@{ DatabaseName = 'a'; IsLocal = $true; SyncState = 'SYNCHRONIZED'; Suspended = $false; SendQueueKB = 0; RedoQueueKB = 0 },
             [PSCustomObject]@{ DatabaseName = 'a'; IsLocal = $false; SyncState = 'SYNCHRONIZED'; Suspended = $false; SendQueueKB = 0; RedoQueueKB = 0 })
         $script:foArgs = @{ SqlInstance = 'S1'; TargetInstance = 'T1'; AvailabilityGroupName = 'DAG1'; OutputPath = $script:StateDir; EnableException = $true }
+        # Standard: beide Seiten auf demselben Stand
+        Mock Get-sqmDagCommitLsn -ModuleName sqmSQLTool { @{ a = '4200000032' } }
     }
     AfterEach { Remove-Variable FoStmts -Scope Global -ErrorAction SilentlyContinue }
 
@@ -254,6 +256,31 @@ Describe 'Invoke-sqmDistributedFailover' {
         $order[2] | Should -Match '^S1\|.*ROLE = SECONDARY'
         $order[3] | Should -Match '^T1\|.*FORCE_FAILOVER_ALLOW_DATA_LOSS'
         ($global:FoStmts | Where-Object { $_ -match '\] FAILOVER$' }).Count | Should -Be 0
+        # Commit-LSN beider Seiten vor und nach SET ROLE gelesen (je 2 Abfragen)
+        Should -Invoke Get-sqmDagCommitLsn -ModuleName sqmSQLTool -Times 4 -Exactly
+        Should -Invoke Get-sqmDagCommitLsn -ModuleName sqmSQLTool -Times 2 -Exactly -ParameterFilter { $SqlInstance -eq 'T1' -and $AgName -eq 'AG2' }
+    }
+    It 'schaltet nicht um, wenn die Commit-LSN schon vor SET ROLE abweicht' {
+        Mock Get-sqmDagSyncSnapshot -ModuleName sqmSQLTool { $script:snapOk }
+        Mock Get-sqmDagCommitLsn -ModuleName sqmSQLTool { if ($SqlInstance -eq 'T1') { @{ a = '4200000031' } } else { @{ a = '4200000032' } } }
+        { Invoke-sqmDistributedFailover @script:foArgs -Force -LsnTimeoutSeconds 10 } | Should -Throw '*Commit-LSN*nichts umgeschaltet*'
+        ($global:FoStmts | Where-Object { $_ -match 'ROLE = SECONDARY|FORCE_FAILOVER' }).Count | Should -Be 0
+        ($global:FoStmts | Where-Object { $_ -match 'ASYNCHRONOUS_COMMIT' }).Count | Should -Be 2
+    }
+    It 'holt den alten Primary zurueck, wenn die Commit-LSN nach SET ROLE abweicht' {
+        Mock Get-sqmDagSyncSnapshot -ModuleName sqmSQLTool { $script:snapOk }
+        $global:LsnCalls = 0
+        Mock Get-sqmDagCommitLsn -ModuleName sqmSQLTool {
+            $global:LsnCalls++
+            if ($global:LsnCalls -le 2 -or $SqlInstance -eq 'S1') { @{ a = '4200000032' } } else { @{ a = '4200000031' } }
+        }
+        { Invoke-sqmDistributedFailover @script:foArgs -Force -LsnTimeoutSeconds 10 } | Should -Throw '*nach SET ROLE*wiederhergestellt*'
+        $alter = @($global:FoStmts | Where-Object { $_ -match 'ROLE = SECONDARY|FORCE_FAILOVER|ASYNCHRONOUS_COMMIT' })
+        $alter[0] | Should -Match '^S1\|.*ROLE = SECONDARY'
+        $alter[1] | Should -Match '^S1\|.*FORCE_FAILOVER_ALLOW_DATA_LOSS'
+        ($global:FoStmts | Where-Object { $_ -match '^T1\|.*FORCE_FAILOVER' }).Count | Should -Be 0
+        ($global:FoStmts | Where-Object { $_ -match 'ASYNCHRONOUS_COMMIT' }).Count | Should -Be 2
+        Remove-Variable LsnCalls -Scope Global -ErrorAction SilentlyContinue
     }
     It 'schaltet im Trockenlauf nichts um' {
         Mock Get-sqmDagSyncSnapshot -ModuleName sqmSQLTool { $script:snapOk }
@@ -282,6 +309,24 @@ Describe 'Invoke-sqmDistributedFailover' {
         ($global:FoStmts | Where-Object { $_ -match 'ROLE = SECONDARY|FORCE_FAILOVER' }).Count | Should -Be 0
         ($global:FoStmts | Where-Object { $_ -match 'ASYNCHRONOUS_COMMIT' }).Count | Should -BeGreaterThan 0
         Remove-Variable Polls -Scope Global -ErrorAction SilentlyContinue
+    }
+}
+
+Describe 'Compare-sqmDagCommitLsn' {
+    It 'ist gleich bei identischen LSNs' {
+        $r = InModuleScope sqmSQLTool { Compare-sqmDagCommitLsn -Source @{ a = '10'; b = '20' } -Target @{ a = '10'; b = '20' } }
+        $r.Equal | Should -BeTrue
+    }
+    It 'meldet abweichende, fehlende und leere Werte' {
+        $r = InModuleScope sqmSQLTool { Compare-sqmDagCommitLsn -Source @{ a = '10'; b = '20'; c = '' } -Target @{ a = '9'; c = '' } }
+        $r.Equal | Should -BeFalse
+        ($r.Differences -join ' ') | Should -Match '\[a\] Quelle 10, Ziel 9'
+        ($r.Differences -join ' ') | Should -Match '\[b\] fehlt auf der Zielseite'
+        ($r.Differences -join ' ') | Should -Match '\[c\] ohne Commit-LSN'
+    }
+    It 'ist nie gleich ohne Datenbanken' {
+        $r = InModuleScope sqmSQLTool { Compare-sqmDagCommitLsn -Source @{} -Target @{} }
+        $r.Equal | Should -BeFalse
     }
 }
 

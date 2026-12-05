@@ -7,14 +7,18 @@
 
     1. Checks that all databases are synchronizing, none is suspended and the queues are small
     2. Sets both availability groups of the Distributed AG to SYNCHRONOUS_COMMIT
-    3. Waits until every database is SYNCHRONIZED
+    3. Waits until every database is SYNCHRONIZED and last_commit_lsn matches on both sides
     4. Sets the Distributed AG on the global primary to the SECONDARY role
-    5. Runs FORCE_FAILOVER_ALLOW_DATA_LOSS on the forwarder (safe, because both sides are synchronized)
-    6. Verifies the new roles and writes a report
+    5. Compares last_commit_lsn of every database on both sides again (Microsoft's documented check)
+    6. Runs FORCE_FAILOVER_ALLOW_DATA_LOSS on the forwarder (safe, because both sides are identical)
+    7. Verifies the new roles and writes a report
 
     ALTER AVAILABILITY GROUP ... FAILOVER is not valid for a Distributed AG, therefore this function
     uses the procedure above. If the synchronization does not complete within SyncTimeoutSeconds the
     availability mode is set back to ASYNCHRONOUS_COMMIT and nothing is failed over.
+    If the commit LSNs differ after SET ROLE = SECONDARY, the old primary is made primary again
+    (FORCE_FAILOVER_ALLOW_DATA_LOSS on SqlInstance, which holds all data), the mode is reset to
+    ASYNCHRONOUS_COMMIT and nothing is failed over.
 
     Requires explicit confirmation unless -Force is used.
 
@@ -32,6 +36,10 @@
 
 .PARAMETER SyncTimeoutSeconds
     Maximum time to wait for SYNCHRONIZED after switching to synchronous commit. Default 600.
+
+.PARAMETER LsnTimeoutSeconds
+    Maximum time to wait until last_commit_lsn matches on both sides, before and after
+    SET ROLE = SECONDARY. Default 120.
 
 .PARAMETER Force
     Skip confirmation dialog.
@@ -79,6 +87,9 @@ function Invoke-sqmDistributedFailover
 		[Parameter(Mandatory = $false)]
 		[ValidateRange(30, 86400)]
 		[int]$SyncTimeoutSeconds = 600,
+		[Parameter(Mandatory = $false)]
+		[ValidateRange(10, 3600)]
+		[int]$LsnTimeoutSeconds = 120,
 		[Parameter(Mandatory = $false)]
 		[string]$OutputPath = (Join-Path (Get-sqmDefaultOutputPath) 'DistributedFailover'),
 		[Parameter(Mandatory = $false)]
@@ -202,10 +213,33 @@ WHERE ag.name = @n AND ag.is_distributed = 1
 			}
 			& $note 'Synchronisiert' 'OK' 'Alle Datenbanken SYNCHRONIZED'
 
-			# Step 6: Alten Primary auf SECONDARY, dann Forwarder hochstufen
+			# Step 5b: Commit-LSN beider Seiten gleich, solange die Daten noch fliessen
+			$lsnParams = @{ SourceInstance = $SqlInstance; SourceAg = $localAg; TargetInstance = $TargetInstance; TargetAg = $remoteAg; TimeoutSeconds = $LsnTimeoutSeconds }
+			if ($SqlCredential) { $lsnParams['SqlCredential'] = $SqlCredential }
+			$lsn = Wait-sqmDagCommitLsnEqual @lsnParams
+			if (-not $lsn.Equal)
+			{
+				throw "Die Commit-LSN beider Seiten stimmt nach $LsnTimeoutSeconds Sekunden nicht ueberein: $($lsn.Differences -join ' ') Es wurde nichts umgeschaltet."
+			}
+			& $note 'Commit-LSN gleich' 'OK' 'Beide Seiten auf demselben Stand'
+
+			# Step 6: Alten Primary auf SECONDARY
 			Invoke-DbaQuery -EnableException @connParams -Query "ALTER AVAILABILITY GROUP [$AvailabilityGroupName] SET (ROLE = SECONDARY)"
 			$rolesSwitched = $true
 			& $note 'Alter Primary Secondary' 'OK' "[$localAg] ist Secondary"
+
+			# Step 6b: Pruefung nach Microsoft vor dem FORCE_FAILOVER. Weicht der Stand ab, den alten Primary
+			# zurueckholen: er hat alle Daten, das FORCE_FAILOVER dort verliert nichts.
+			$lsn = Wait-sqmDagCommitLsnEqual @lsnParams
+			if (-not $lsn.Equal)
+			{
+				$why = "Die Commit-LSN beider Seiten stimmt nach SET ROLE = SECONDARY nicht ueberein: $($lsn.Differences -join ' ')"
+				Invoke-DbaQuery -EnableException @connParams -Query "ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS"
+				$rolesSwitched = $false
+				& $note 'Alter Primary zurueck' 'OK' "[$localAg] ist wieder Primary"
+				throw "$why Der alte Primary [$localAg] wurde wiederhergestellt, es wurde nichts umgeschaltet."
+			}
+			& $note 'Commit-LSN nach SET ROLE' 'OK' 'Beide Seiten identisch'
 
 			Invoke-DbaQuery -EnableException @targetParams -Query "ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS"
 			& $note 'Neuer Primary' 'OK' "[$remoteAg] ist Primary"
@@ -284,7 +318,7 @@ WHERE ag.name = @n
 			}
 			elseif ($rolesSwitched)
 			{
-				$recovery = " KRITISCH: Der alte Primary ist bereits SECONDARY, der neue aber nicht bestaetigt. Auf [$TargetInstance] ausfuehren: ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS (oder auf [$SqlInstance]: ALTER AVAILABILITY GROUP [$AvailabilityGroupName] SET (ROLE = PRIMARY))."
+				$recovery = " KRITISCH: Der alte Primary ist bereits SECONDARY, der neue aber nicht bestaetigt. Commit-LSN beider Seiten pruefen und auf der Seite mit dem neueren Stand ausfuehren (im Zweifel auf dem alten Primary [$SqlInstance], er hat alle Daten): ALTER AVAILABILITY GROUP [$AvailabilityGroupName] FORCE_FAILOVER_ALLOW_DATA_LOSS"
 			}
 			$errMsg += $recovery
 			Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"

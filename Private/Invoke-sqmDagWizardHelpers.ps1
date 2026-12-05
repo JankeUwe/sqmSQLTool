@@ -402,6 +402,98 @@ ORDER BY DB_NAME(drs.database_id), drs.is_local DESC
 	return @(Invoke-DbaQuery @p)
 }
 
+function Get-sqmDagCommitLsn
+{
+	<#
+	.SYNOPSIS
+	    Liefert je Datenbank die last_commit_lsn der LOKALEN Zeile einer Mitglieds-AG (Name -> LSN als Text).
+	.DESCRIPTION
+	    Grundlage fuer den verlustfreien Rollentausch einer Distributed AG. Verglichen wird bewusst
+	    last_commit_lsn: last_hardened_lsn zeigt auf dem Primary auf das Ende des geschriebenen Log-Blocks
+	    und liegt vor dem Forwarder, bis neues Log entsteht.
+	#>
+	[CmdletBinding()]
+	[OutputType([hashtable])]
+	param (
+		[Parameter(Mandatory = $true)][string]$SqlInstance,
+		[Parameter(Mandatory = $true)][string]$AgName,
+		[System.Management.Automation.PSCredential]$SqlCredential
+	)
+	$p = @{ SqlInstance = $SqlInstance; EnableException = $true; SqlParameters = @{ ag = $AgName }; Query = @"
+SELECT DB_NAME(drs.database_id) AS DatabaseName, MAX(drs.last_commit_lsn) AS CommitLsn
+FROM sys.dm_hadr_database_replica_states drs
+JOIN sys.availability_groups ag ON ag.group_id = drs.group_id
+WHERE drs.is_local = 1 AND ag.name = @ag
+GROUP BY drs.database_id
+"@ }
+	if ($SqlCredential) { $p['SqlCredential'] = $SqlCredential }
+	$map = @{}
+	foreach ($row in @(Invoke-DbaQuery @p))
+	{
+		if ($null -eq $row -or $null -eq $row.DatabaseName -or $row.DatabaseName -is [System.DBNull]) { continue }
+		$map[[string]$row.DatabaseName] = if ($row.CommitLsn -is [System.DBNull]) { '' } else { [string]$row.CommitLsn }
+	}
+	return $map
+}
+
+function Compare-sqmDagCommitLsn
+{
+	<#
+	.SYNOPSIS
+	    Vergleicht zwei Ergebnisse von Get-sqmDagCommitLsn. Gleich nur, wenn jede Datenbank auf beiden Seiten
+	    vorhanden ist und dieselbe, nicht leere LSN hat.
+	#>
+	[CmdletBinding()]
+	[OutputType([PSCustomObject])]
+	param (
+		[AllowNull()][hashtable]$Source,
+		[AllowNull()][hashtable]$Target
+	)
+	if (-not $Source) { $Source = @{} }
+	if (-not $Target) { $Target = @{} }
+	$diff = [System.Collections.Generic.List[string]]::new()
+	if ($Source.Count -eq 0) { $diff.Add('Keine Datenbanken auf der Quellseite gefunden.') }
+	foreach ($db in @($Source.Keys | Sort-Object))
+	{
+		$s = $Source[$db]
+		if (-not $Target.ContainsKey($db)) { $diff.Add("[$db] fehlt auf der Zielseite.") }
+		elseif (-not $s) { $diff.Add("[$db] ohne Commit-LSN auf der Quellseite.") }
+		elseif ($s -ne $Target[$db]) { $diff.Add("[$db] Quelle $s, Ziel $($Target[$db]).") }
+	}
+	return [PSCustomObject]@{ Equal = ($diff.Count -eq 0); Differences = $diff.ToArray() }
+}
+
+function Wait-sqmDagCommitLsnEqual
+{
+	<#
+	.SYNOPSIS
+	    Wartet, bis die Commit-LSN aller Datenbanken auf beiden Mitglieds-AGs uebereinstimmt.
+	    Liefert das letzte Vergleichsergebnis (Equal, Differences).
+	#>
+	[CmdletBinding()]
+	[OutputType([PSCustomObject])]
+	param (
+		[Parameter(Mandatory = $true)][string]$SourceInstance,
+		[Parameter(Mandatory = $true)][string]$SourceAg,
+		[Parameter(Mandatory = $true)][string]$TargetInstance,
+		[Parameter(Mandatory = $true)][string]$TargetAg,
+		[int]$TimeoutSeconds = 120,
+		[System.Management.Automation.PSCredential]$SqlCredential
+	)
+	# Zaehlschleife statt Uhrzeit: bleibt mit gemocktem Start-Sleep im Test schnell
+	$attempts = [math]::Max(1, [math]::Ceiling($TimeoutSeconds / 3))
+	$cmp = $null
+	for ($i = 1; $i -le $attempts; $i++)
+	{
+		$src = Get-sqmDagCommitLsn -SqlInstance $SourceInstance -AgName $SourceAg -SqlCredential $SqlCredential
+		$tgt = Get-sqmDagCommitLsn -SqlInstance $TargetInstance -AgName $TargetAg -SqlCredential $SqlCredential
+		$cmp = Compare-sqmDagCommitLsn -Source $src -Target $tgt
+		if ($cmp.Equal) { break }
+		if ($i -lt $attempts) { Start-Sleep -Seconds 3 }
+	}
+	return $cmp
+}
+
 function Get-sqmDagSeedingSnapshot
 {
 	<#

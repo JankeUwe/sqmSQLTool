@@ -1,5 +1,19 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.250.0] - 2026-12-05
+
+### Erweitert: Invoke-sqmDistributedFailover prueft die Commit-LSN beider Seiten
+
+Bisher verliess sich der Failover einer Distributed AG nur auf den Status `SYNCHRONIZED` und fuehrte direkt nach `SET (ROLE = SECONDARY)` das `FORCE_FAILOVER_ALLOW_DATA_LOSS` aus. Jetzt folgt er der Pruefung, die Microsoft dokumentiert:
+
+1. Nach `SYNCHRONIZED` wird gewartet, bis die `last_commit_lsn` jeder Datenbank auf beiden Mitglieds-AGs uebereinstimmt. Klappt das nicht, wird nichts umgeschaltet und auf `ASYNCHRONOUS_COMMIT` zurueckgesetzt.
+2. Nach `SET (ROLE = SECONDARY)` wird erneut verglichen. Weicht der Stand ab, wird der alte Primary per `FORCE_FAILOVER_ALLOW_DATA_LOSS` zurueckgeholt (er hat alle Daten, es geht nichts verloren), der Modus auf `ASYNCHRONOUS_COMMIT` gesetzt und abgebrochen.
+3. Erst bei gleichem Stand folgt `FORCE_FAILOVER_ALLOW_DATA_LOSS` auf dem Forwarder.
+
+Verglichen wird bewusst `last_commit_lsn` der jeweils lokalen Zeile: `last_hardened_lsn` zeigt auf dem Primary auf das Ende des geschriebenen Log-Blocks und liegt vor dem Forwarder, bis neues Log entsteht. Neuer Parameter `-LsnTimeoutSeconds` (Standard 120). Der Hinweis im Fehlerfall nannte bisher `SET (ROLE = PRIMARY)`, das es fuer eine Distributed AG nicht gibt; er verweist jetzt auf `FORCE_FAILOVER_ALLOW_DATA_LOSS` auf der Seite mit dem neueren Stand.
+
+Geprueft unter Windows PowerShell 5.1: Unit-Tests fuer gleichen Stand, Abweichung vor und nach `SET ROLE` (kein Umschalten, alter Primary zurueck) und den Vergleich selbst. Live gegen eine Distributed AG zwischen zwei SQL Server 2022 Containern (ohne Cluster): Commit-LSN beider Seiten nach Schreiblast gleich, Abweichung bei unterbrochenem Forwarder erkannt, Rueckholung des alten Primary ohne Datenverlust, Forwarder holt danach auf. Nicht pruefbar ohne Cluster: der Gesamtablauf der Funktion, weil eine Distributed AG ohne Cluster nie `SYNCHRONIZED` meldet.
+
 ## [1.9.249.0] - 2026-12-05
 
 ### Korrektur: Get-sqmDistributedAgHealth lieferte nie einen Bericht
