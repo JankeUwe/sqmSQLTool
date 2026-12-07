@@ -146,7 +146,7 @@
 	<!-- SIDEBAR -->
 	<div class="psdb-st-sidebar">
 	<input class="psdb-st-sidebar-search" type="text" placeholder="Funktion suchen…" oninput="psstSearch(this.value)">
-																											<div class="psdb-st-nav-group" id="nav-alwayson">
+																												<div class="psdb-st-nav-group" id="nav-alwayson">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-alwayson-list')">
 	<span>🔄 AlwaysOn</span><span class="psdb-st-nav-count">24</span>
 	</div>
@@ -264,7 +264,7 @@
 
 	<div class="psdb-st-nav-group" id="nav-diagnose-&-health">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-diagnose-&-health-list')">
-	<span>🩺 Diagnostics & Health</span><span class="psdb-st-nav-count">29</span>
+	<span>🩺 Diagnostics & Health</span><span class="psdb-st-nav-count">30</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-diagnose-&-health-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-copysqmntfspermissions')">Copy-sqmNTFSPermissions</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmagentjobschedulereport')">Get-sqmAgentJobScheduleReport</span></li>
@@ -294,6 +294,7 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-showsqmwhoisactivemonitor')">Show-sqmWhoIsActiveMonitor</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-stopsqmsqlprocess')">Stop-sqmSqlProcess</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmcostthreshold')">Test-sqmCostThreshold</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmnetworkstability')">Test-sqmNetworkStability</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmtempdbfilecount')">Test-sqmTempDbFileCount</span></li></ul>
 	</div>
 
@@ -473,7 +474,7 @@
 
 	<!-- CONTENT -->
 	<div class="psdb-st-content" id="psdb-st-content">
-																											<section class="psdb-st-section" id="cat-alwayson">
+																												<section class="psdb-st-section" id="cat-alwayson">
 	<h2 class="psdb-st-section-title">🔄 AlwaysOn</h2>
 
 	<div class="psdb-st-func-card" id="f-addsqmdatabasetoag">
@@ -3517,6 +3518,35 @@ New-sqmAgentCommandJob -SqlInstance &#39;SQL01&#39; -SqlCredential $cred -JobNam
 	</div>
 	</div>
 
+	<div class="psdb-st-func-card" id="f-testsqmnetworkstability">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Test-sqmNetworkStability</span>
+	<span class="psdb-st-badge psdb-st-badge-diagnose">Diagnostics</span>
+	</div>
+	<div class="psdb-st-func-desc">Measures the stability of the network path between two machines: packet loss, latency, jitter, short outages and path MTU via ICMP and TCP.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmNetworkStability -Target SQL02</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmNetworkStability -Target SQL02
+
+    30 Sekunden Messung vom lokalen Rechner zu SQL02 (ICMP und TCP 1433).</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmNetworkStability -SourceComputer SQL01 -Target SQL02 -Count 120 -CheckMtu</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmNetworkStability -SourceComputer SQL01 -Target SQL02 -Count 120 -CheckMtu
+
+    Zwei Minuten Messung von SQL01 nach SQL02 inklusive Path-MTU.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">&#39;SQL02&#39;,&#39;SQL03&#39; | Test-sqmNetworkStability -Port 1433,5022 -Count 60 | Format-List</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    &#39;SQL02&#39;,&#39;SQL03&#39; | Test-sqmNetworkStability -Port 1433,5022 -Count 60 | Format-List
+
+    Prueft SQL Server Port und Mirroring/AG-Endpoint-Port gegen zwei Ziele.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
 	<div class="psdb-st-func-card" id="f-testsqmtempdbfilecount">
 	<div class="psdb-st-func-header">
 	<span class="psdb-st-func-name">Test-sqmTempDbFileCount</span>
@@ -5026,15 +5056,21 @@ Export-sqmServerConfiguration -SqlInstance &quot;SQL01&quot; `
 	<span class="psdb-st-badge psdb-st-badge-inventar">Inventory</span>
 	</div>
 	<div class="psdb-st-func-desc">Collects an inventory of the local server (OS, hardware, disks, SQL Server, databases, backups, security) and writes ONE self-contained HTML file with a built-in viewer.</div>
-	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 4 examples</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 5 examples</div>
 	<div class="psdb-st-examples">
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Get-sqmProviderInventory -OutputPath D:\Inventory</div>
 	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -OutputPath D:\Inventory</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	<div class="psdb-st-example">
-	<div class="psdb-st-example-label">Get-sqmProviderInventory -SqlInstance SQLCL01 -Application &quot;SAP|DWH&quot; -ParentGroup &quot;Finance&quot; -IncludeAgentJobs -NoOpen</div>
-	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -SqlInstance SQLCL01 -Application &quot;SAP|DWH&quot; -ParentGroup &quot;Finance&quot; -IncludeAgentJobs -NoOpen</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	<div class="psdb-st-example-label">Get-sqmProviderInventory -SqlInstance SQLCL01 -Application &quot;SAP|DWH&quot; -ParentGroup &quot;Finance&quot; -NoOpen</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -SqlInstance SQLCL01 -Application &quot;SAP|DWH&quot; -ParentGroup &quot;Finance&quot; -NoOpen</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Set-sqmConfig -ProviderInventoryExcludeJobPrefix &#39;OPS_&#39;</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Set-sqmConfig -ProviderInventoryExcludeJobPrefix &#39;OPS_&#39;
+    Get-sqmProviderInventory
+    Agent jobs whose name starts with OPS_ are left out of every following inventory.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Get-sqmProviderInventory -AllReplicas $false</div>
@@ -5044,7 +5080,7 @@ Export-sqmServerConfiguration -SqlInstance &quot;SQL01&quot; `
 	<div class="psdb-st-example">
 	<div class="psdb-st-example-label">Get-sqmProviderInventory -HideDatabaseOwner</div>
 	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Get-sqmProviderInventory -HideDatabaseOwner
-    The sa login is renamed: every database owner appears as &#39;sa&#39;, the real name stays hidden.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+    Every database and job owner appears as &#39;sa&#39;, no internal account names leave the house.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -6668,6 +6704,7 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Test-sqmLoginGroupAccess</td><td>Diagnoses why a user cannot log in when logins are provisioned as AD groups.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmMaxDop</td><td>Checks whether MAXDOP (Max Degree of Parallelism) is configured correctly.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmMaxMemory</td><td>Checks whether SQL Server Max Server Memory is configured correctly.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Test-sqmNetworkStability</td><td>Measures the stability of the network path between two machines: packet loss, latency, jitter, short outages and path MTU via ICMP and TCP.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmOlaInstallation</td><td>Checks whether Ola Hallengren's Maintenance Solution is installed on a SQL Server instance.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmSQLFirewall</td><td>Tests whether the firewall and network allow a TCP connection to SQL Server.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmSqlInstanceInstalled</td><td>Checks whether a SQL Server instance is installed on the local system.</td></tr>
