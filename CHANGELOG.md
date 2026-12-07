@@ -1,5 +1,15 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.252.0] - 2026-12-07
+
+### Neu: Test-sqmNetworkStability
+
+Prueft die Netzwerkstabilitaet zwischen zwei Maschinen. Die Funktion sendet ueber einen einstellbaren Zeitraum (`-Count`, `-IntervalMilliseconds`) ICMP-Echo und TCP-Verbindungsaufbau (Standard Port 1433, mehrere Ports moeglich) und bewertet Paketverlust, Latenz (Min/Avg/Median/P95/Max), Standardabweichung, Jitter und die laengste Folge ausgefallener Messungen. TCP wird zusaetzlich zu ICMP gemessen, weil ICMP oft gefiltert wird; ist nur ICMP blockiert, bleibt es ein Hinweis.
+
+`-CheckMtu` ermittelt die Path-MTU per Ping mit Dont-Fragment (typische Ursache fuer haengende Seeding- und Backup-Kopien ueber VPN). `-SourceComputer` fuehrt die Messung ueber PowerShell-Remoting auf einem anderen Rechner aus, damit sich die Strecke zwischen zwei SQL Server Knoten ohne Anmeldung pruefen laesst. Das Ergebnis hat den Status OK, Warning, Critical oder Error und eine Befundliste; die Schwellen sind per `-MaxLossPercent`, `-MaxAvgLatencyMs`, `-MaxJitterMs` und `-MinMtu` einstellbar.
+
+Geprueft unter Windows PowerShell 5.1 gegen Loopback (stabile Strecke, geschlossener Port, nicht aufloesbarer Name, Pipeline) und mit Pester-Tests. Nicht geprueft: `-SourceComputer` (im Lab ist kein WinRM-Ziel erreichbar) und Messungen ueber ein echtes WAN.
+
 ## [1.9.251.0] - 2026-12-05
 
 ### Geaendert: Meldungen der Distributed-AG-Funktionen auf Englisch

@@ -189,6 +189,7 @@ $categoryMap = @{
     'Test-sqmDiscoveryAccess'            = 'Login & User Security'
     'Test-sqmMaxDop'                      = 'Performance Analysis & Optimization'
     'Test-sqmMaxMemory'                   = 'Performance Analysis & Optimization'
+    'Test-sqmNetworkStability'            = 'Monitoring & Registry'
     'Test-sqmOlaInstallation'             = 'Database Maintenance'
     'Test-sqmSQLFirewall'                 = 'Server Configuration Testing'
     'Test-sqmSqlInstanceInstalled'        = 'Server Configuration Testing'
