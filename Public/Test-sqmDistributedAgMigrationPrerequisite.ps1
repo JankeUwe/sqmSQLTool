@@ -230,8 +230,24 @@ WHERE ag.name = @n
 			"[$inst] ist nicht PRIMARY (aktuell: $($ag.role_desc); Primary: $($ag.primary_replica))." "[$inst] is not PRIMARY (currently: $($ag.role_desc); primary: $($ag.primary_replica))." `
 			'Mit dem Primary-Knoten oder dem Listener der AG verbinden.' 'Connect to the primary node or the AG listener.'
 
-		& $add "$k.health" $cat 'AG gesund' 'Blocker' ($ag.synchronization_health_desc -eq 'HEALTHY') 'AG ist HEALTHY.' 'AG is HEALTHY.' `
-			"AG ist nicht gesund: $($ag.synchronization_health_desc)." "AG is not healthy: $($ag.synchronization_health_desc)." 'Erst die AG reparieren (Get-sqmAlwaysOnHealthReport).' 'Repair the AG first (Get-sqmAlwaysOnHealthReport).'
+		# Eine leere Ziel-AG (noch keine Datenbank) meldet SQL Server nicht als HEALTHY. Das ist vor dem
+		# Anlegen der Distributed AG der Sollzustand: die Datenbanken kommen erst per Seeding ueber die DAG.
+		# Dort zaehlt nur, dass die Ziel-AG leer ist; die Gesundheit prueft der Check auf der Quelle.
+		$agDbCount = -1
+		if ($k -ne 'src')
+		{
+			try { $agDbCount = @(& $q $inst 'SELECT adc.database_name FROM sys.availability_databases_cluster adc JOIN sys.availability_groups ag ON ag.group_id = adc.group_id WHERE ag.name = @n' @{ n = $s.Ag }).Count }
+			catch { Write-Verbose $_.Exception.Message }
+		}
+		if ($agDbCount -eq 0)
+		{
+			& $add "$k.health" $cat 'AG gesund' 'Blocker' $true 'Ziel-AG ist leer (keine Datenbank), Health-Status ist dabei nicht aussagekraeftig. Sollzustand vor der Distributed AG.' 'Target AG is empty (no database), so its health status is not meaningful. Expected state before the Distributed AG.' '' ''
+		}
+		else
+		{
+			& $add "$k.health" $cat 'AG gesund' 'Blocker' ($ag.synchronization_health_desc -eq 'HEALTHY') 'AG ist HEALTHY.' 'AG is HEALTHY.' `
+				"AG ist nicht gesund: $($ag.synchronization_health_desc)." "AG is not healthy: $($ag.synchronization_health_desc)." 'Erst die AG reparieren (Get-sqmAlwaysOnHealthReport).' 'Repair the AG first (Get-sqmAlwaysOnHealthReport).'
+		}
 
 		# ---- Distributed-AG-Konflikte ----
 		try

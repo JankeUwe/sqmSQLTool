@@ -1,5 +1,13 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.254.0] - 2026-12-08
+
+### Behoben: Distributed-AG-PreCheck blockiert bei leerer Ziel-AG
+
+`Test-sqmDistributedAgMigrationPrerequisite` pruefte "AG gesund" fuer Quelle und Ziel gleich. Eine Ziel-AG ohne Datenbank meldet SQL Server aber nicht als HEALTHY, und genau so soll das Ziel vor dem Anlegen der Distributed AG aussehen (die Datenbanken kommen erst per Seeding ueber die DAG). Der PreCheck, und damit sqmDagManager, zeigte deshalb einen Blocker "AG ist nicht gesund".
+
+Ist die Ziel-AG leer, gilt der Check jetzt als bestanden, mit dem Hinweis, dass der Health-Status dann nicht aussagekraeftig ist. Enthaelt die Ziel-AG Datenbanken, wird weiter auf HEALTHY geprueft; die Quelle wird unveraendert geprueft. Pester-Test deckt beide Faelle ab (nur gegen Mocks, nicht gegen eine echte AG).
+
 ## [1.9.253.0] - 2026-12-08
 
 ### Behoben: Set-sqmTcpPort laesst dynamische Ports stehen

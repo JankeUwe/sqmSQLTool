@@ -383,6 +383,26 @@ Describe 'Test-sqmDistributedAgMigrationPrerequisite' {
         $b.MessageEn | Should -Match 'not PRIMARY'
         $b.RemedyDe | Should -Not -BeNullOrEmpty
     }
+    It 'blockiert nicht wegen NOT_HEALTHY einer leeren Ziel-AG, wohl aber bei Ziel-AG mit Datenbank' {
+        foreach ($tgtDbs in 0, 1)
+        {
+            $global:PreTgtDbs = $tgtDbs
+            Mock Invoke-DbaQuery -ModuleName sqmSQLTool {
+                switch -Regex ($Query)
+                {
+                    'SERVERPROPERTY' { return [PSCustomObject]@{ ProductVersion = '16.0.4135.4'; Edition = 'Enterprise Edition (64-bit)'; IsHadrEnabled = 1; Collation = 'x'; IsSysadmin = 1 } }
+                    'dm_hadr_availability_group_states' { return [PSCustomObject]@{ name = $SqlParameters.n; is_distributed = 0; primary_replica = "$SqlInstance"; role_desc = 'PRIMARY'; synchronization_health_desc = $(if ("$SqlInstance" -eq 'T1') { 'NOT_HEALTHY' } else { 'HEALTHY' }) } }
+                    'availability_databases_cluster adc JOIN' { if ($global:PreTgtDbs -gt 0) { return @([PSCustomObject]@{ database_name = 'AppDb' }) } else { return @() } }
+                    'dm_hadr_database_replica_states' { return @([PSCustomObject]@{ DatabaseName = 'AppDb'; synchronization_state_desc = 'SYNCHRONIZED'; synchronization_health_desc = 'HEALTHY'; is_suspended = 0 }) }
+                    default { return @() }
+                }
+            }
+            $r = Test-sqmDistributedAgMigrationPrerequisite @script:pre
+            $failed = @($r.Blockers | Where-Object { $_.Id -eq 'tgt.health' }).Count
+            if ($tgtDbs -eq 0) { $failed | Should -Be 0 } else { $failed | Should -Be 1 }
+        }
+        Remove-Variable PreTgtDbs -Scope Global -ErrorAction SilentlyContinue
+    }
     It 'blockiert bei Standard Edition' {
         Mock Invoke-DbaQuery -ModuleName sqmSQLTool {
             if ($Query -match 'SERVERPROPERTY') { return [PSCustomObject]@{ ProductVersion = '16.0.4135.4'; Edition = 'Standard Edition (64-bit)'; IsHadrEnabled = 1; Collation = 'x'; IsSysadmin = 1 } }
