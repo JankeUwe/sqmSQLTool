@@ -153,7 +153,17 @@ function Set-sqmTcpPort
         _Log "Aktueller Port: '$currentPort' | Zielport: $targetPort"
 
         # --- Idempotenz-Pruefung ---
-        if ($currentPort -eq $targetPort.ToString())
+        # Dynamische Ports: IPAll UND alle IPn-Eintraege (IP1, IP2, ... auch IPv6). Eine benannte Instanz
+        # hat nach der Installation TcpDynamicPorts = '0' bzw. den vergebenen Port. Bleibt das stehen,
+        # lauscht die Instanz zusaetzlich dynamisch (SQL Browser noetig).
+        $tcpParent  = Split-Path -Path $tcpRegPath -Parent
+        $dynKeys    = @(Get-ChildItem -Path $tcpParent -ErrorAction SilentlyContinue |
+                        Where-Object { $_.PSChildName -match '^IP(All|\d+)$' } |
+                        Where-Object { [string](Get-ItemProperty -Path $_.PSPath -ErrorAction SilentlyContinue).TcpDynamicPorts -ne '' })
+        $hasDynamic = $dynKeys.Count -gt 0
+
+        # --- Idempotenz-Pruefung (nur wenn auch kein dynamischer Port mehr eingetragen ist) ---
+        if ($currentPort -eq $targetPort.ToString() -and -not $hasDynamic)
         {
             $result.Status  = 'AlreadySet'
             $result.Message = "Port $targetPort ist bereits konfiguriert - keine Aenderung noetig."
@@ -173,6 +183,10 @@ function Set-sqmTcpPort
 
         Set-ItemProperty -Path $tcpRegPath -Name 'TcpPort'        -Value $targetPort.ToString() -ErrorAction Stop
         Set-ItemProperty -Path $tcpRegPath -Name 'TcpDynamicPorts' -Value ''                    -ErrorAction Stop
+        foreach ($dk in $dynKeys)
+        {
+            Set-ItemProperty -Path $dk.PSPath -Name 'TcpDynamicPorts' -Value '' -ErrorAction Stop
+        }
 
         $result.Status  = 'Changed'
         $result.Message = "TCP-Port fuer '$instanceUpper' von '$currentPort' auf $targetPort geaendert. " +

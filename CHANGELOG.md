@@ -1,5 +1,13 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.253.0] - 2026-12-08
+
+### Behoben: Set-sqmTcpPort laesst dynamische Ports stehen
+
+Nach `Set-sqmTcpPort` meldete der Setup-Report bei benannten Instanzen weiterhin "dynamischer Port, zusaetzlich fest: ...". Zwei Ursachen: Die Idempotenzpruefung verglich nur `TcpPort`. Stand dort schon der Zielwert, endete die Funktion mit `AlreadySet`, ein vorhandenes `TcpDynamicPorts` (`0` oder ein vergebener Port) blieb erhalten. Ausserdem wurde `TcpDynamicPorts` nur unter `IPAll` geleert, nicht in den Eintraegen `IP1`, `IP2` usw., die bei `ListenOnAllIPs=0` gelten.
+
+Jetzt prueft die Funktion `IPAll` und alle `IPn`-Eintraege und meldet `AlreadySet` nur, wenn kein dynamischer Port mehr eingetragen ist. Beim Aendern werden alle gefundenen dynamischen Eintraege geleert. Der Dienst-Neustart bleibt Voraussetzung. Geprueft mit den bestehenden Pester-Tests und per Syntaxcheck; nicht gegen eine echte Named Instance getestet.
+
 ## [1.9.252.0] - 2026-12-07
 
 ### Neu: Test-sqmNetworkStability
