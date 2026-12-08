@@ -491,6 +491,53 @@ Describe 'Test-sqmDistributedAgMigrationPrerequisite' {
     }
 }
 
+Describe 'Andere Laufwerksbuchstaben auf dem Ziel' {
+    It 'PreCheck: fehlende Quellpfade sind ab 2017 kein Problem, wenn die Standardpfade des Ziels existieren; Platz wird am Zielpfad geprueft' {
+        Mock Invoke-DbaQuery -ModuleName sqmSQLTool {
+            switch -Regex ($Query)
+            {
+                'InstanceDefaultDataPath' { return [PSCustomObject]@{ D = 'H:\Data\'; L = 'I:\Log\' } }
+                'xp_fileexist' { return [PSCustomObject]@{ IsDir = $(if ($SqlParameter.d -match '^(E|F):') { 0 } else { 1 }) } }
+                'xp_fixeddrives' { return @([PSCustomObject]@{ drive = 'H'; mb = 100 }, [PSCustomObject]@{ drive = 'I'; mb = 500000 }) }
+                'SERVERPROPERTY' { return [PSCustomObject]@{ ProductVersion = '16.0.4135.4'; Edition = 'Enterprise Edition (64-bit)'; IsHadrEnabled = 1; Collation = 'x'; IsSysadmin = 1 } }
+                'dm_hadr_availability_group_states' { return [PSCustomObject]@{ name = $SqlParameters.n; is_distributed = 0; primary_replica = "$SqlInstance"; role_desc = 'PRIMARY'; synchronization_health_desc = 'HEALTHY' } }
+                'dm_hadr_database_replica_states' { return @([PSCustomObject]@{ DatabaseName = 'AppDb'; synchronization_state_desc = 'SYNCHRONIZED'; synchronization_health_desc = 'HEALTHY'; is_suspended = 0 }) }
+                'sys.master_files mf\s+JOIN' { return @([PSCustomObject]@{ DatabaseName = 'AppDb'; physical_name = 'E:\Data\AppDb.mdf'; FileType = 'ROWS'; SizeMB = 5000 }, [PSCustomObject]@{ DatabaseName = 'AppDb'; physical_name = 'F:\Log\AppDb.ldf'; FileType = 'LOG'; SizeMB = 100 }) }
+                'dm_os_volume_stats' { return @([PSCustomObject]@{ volume_mount_point = 'C:\'; AvailableMB = 900000 }) }
+                default { return @() }
+            }
+        }
+        $r = Test-sqmDistributedAgMigrationPrerequisite -SourceInstance 'S1' -SourceAgName 'AG1' -TargetInstance 'T1' -TargetAgName 'AG2'
+        ($r.Checks | Where-Object { $_.Id -eq 'tgt.paths' }).Status | Should -Be 'Pass'
+        ($r.Checks | Where-Object { $_.Id -eq 'tgt.paths' }).MessageEn | Should -Match 'default paths'
+        $space = $r.Checks | Where-Object { $_.Id -eq 'tgt.space' }
+        $space.Status | Should -Be 'Warn'
+        $space.MessageEn | Should -BeLike '*H:*'
+    }
+    It 'Add-sqmDatabaseToDistributedAg: Manual Seeding restauriert mit MOVE in die Standardpfade, wenn das Quellverzeichnis fehlt' {
+        $global:RestoreSql = [System.Collections.Generic.List[string]]::new()
+        Mock Invoke-DbaQuery -ModuleName sqmSQLTool {
+            if ($Query -match '^RESTORE DATABASE') { $global:RestoreSql.Add($Query) }
+            switch -Regex ($Query)
+            {
+                'COUNT\(\*\) AS C' { return [PSCustomObject]@{ C = 1 } }
+                'InstanceDefaultDataPath' { return [PSCustomObject]@{ D = 'H:\Data\'; L = 'I:\Log\' } }
+                'FILELISTONLY' { return @([PSCustomObject]@{ LogicalName = 'AppDb'; PhysicalName = 'E:\Data\AppDb.mdf'; Type = 'D' }, [PSCustomObject]@{ LogicalName = 'AppDb_log'; PhysicalName = 'F:\Log\AppDb_log.ldf'; Type = 'L' }) }
+                'xp_fileexist' { return [PSCustomObject]@{ IsDir = 0 } }
+                default { return @() }
+            }
+        }
+        $bk = Join-Path $TestDrive 'bk'
+        $r = Add-sqmDatabaseToDistributedAg -SqlInstance 'S1' -AvailabilityGroupName 'DAG1' -DatabaseName 'AppDb' -SecondaryInstance 'T1' `
+            -SourceAvailabilityGroupName 'AG1' -TargetAvailabilityGroupName 'AG2' -SeedingMode Manual -BackupPath $bk -Confirm:$false
+        $r.Status | Should -Be 'SUCCESS'
+        $global:RestoreSql.Count | Should -Be 1
+        $global:RestoreSql[0] | Should -BeLike "*MOVE N'AppDb' TO N'H:\Data\AppDb.mdf'*"
+        $global:RestoreSql[0] | Should -BeLike "*MOVE N'AppDb_log' TO N'I:\Log\AppDb_log.ldf'*"
+        Remove-Variable RestoreSql -Scope Global -ErrorAction SilentlyContinue
+    }
+}
+
 Describe 'GUI-Oberflaeche' {
     It 'Show-sqmDistributedAgGui ist exportiert und hat Sprach- und Statusparameter' {
         $c = Get-Command Show-sqmDistributedAgGui

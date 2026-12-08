@@ -144,7 +144,26 @@ WHERE ag.name = @ag AND adc.database_name = @db
 					$stepResults.Add([PSCustomObject]@{ Step = 'Backup'; Status = 'OK'; Details = "$bak / $trn" })
 					Write-Information -MessageData ([PSCustomObject]@{ Step = 'Backup'; Status = 'OK' }) -Tags 'sqmStep'
 
-					Invoke-DbaQuery -EnableException @secConn -QueryTimeout 0 -Query "RESTORE DATABASE [$DatabaseName] FROM DISK = @p WITH NORECOVERY, REPLACE" -SqlParameters @{ p = $bak }
+					# Dateipfade: Fehlt das Quellverzeichnis auf dem Ziel (andere Laufwerksbuchstaben), wird mit
+					# MOVE in die Standardpfade des Ziels restauriert. Ohne MOVE scheitert RESTORE sonst.
+					$moveClause = ''
+					$moveInfo = @()
+					$tgtDef = Invoke-DbaQuery -EnableException @secConn -Query "SELECT CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultDataPath')) AS D, CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultLogPath')) AS L" | Select-Object -First 1
+					$fileList = @(Invoke-DbaQuery -EnableException @secConn -QueryTimeout 0 -Query 'RESTORE FILELISTONLY FROM DISK = @p' -SqlParameters @{ p = $bak })
+					foreach ($f in $fileList)
+					{
+						$srcPath = [string]$f.PhysicalName
+						$srcDir = [System.IO.Path]::GetDirectoryName($srcPath)
+						$dirRow = Invoke-DbaQuery -EnableException @secConn -Query 'DECLARE @t TABLE (FileExists int, IsDir int, ParentExists int); INSERT @t EXEC master.dbo.xp_fileexist @d; SELECT IsDir FROM @t' -SqlParameters @{ d = $srcDir } | Select-Object -First 1
+						if ($dirRow -and $dirRow.IsDir -eq 1) { continue }
+						$defDir = if ([string]$f.Type -eq 'L') { [string]$tgtDef.L } else { [string]$tgtDef.D }
+						if (-not $defDir) { throw "Directory '$srcDir' does not exist on [$SecondaryInstance] and the instance has no default path to restore '$($f.LogicalName)' into." }
+						$newPath = $defDir.TrimEnd('\') + '\' +[System.IO.Path]::GetFileName($srcPath)
+						$moveClause += ", MOVE N'" + ([string]$f.LogicalName).Replace("'", "''") + "' TO N'" + $newPath.Replace("'", "''") + "'"
+						$moveInfo += "$($f.LogicalName) -> $newPath"
+					}
+					if ($moveInfo.Count -gt 0) { $stepResults.Add([PSCustomObject]@{ Step = 'Relocate files'; Status = 'OK'; Details = ($moveInfo -join '; ') }) }
+					Invoke-DbaQuery -EnableException @secConn -QueryTimeout 0 -Query "RESTORE DATABASE [$DatabaseName] FROM DISK = @p WITH NORECOVERY, REPLACE$moveClause" -SqlParameters @{ p = $bak }
 					Invoke-DbaQuery -EnableException @secConn -QueryTimeout 0 -Query "RESTORE LOG [$DatabaseName] FROM DISK = @p WITH NORECOVERY" -SqlParameters @{ p = $trn }
 					$stepResults.Add([PSCustomObject]@{ Step = 'Restore NORECOVERY'; Status = 'OK'; Details = "on [$SecondaryInstance]" })
 					Write-Information -MessageData ([PSCustomObject]@{ Step = 'Restore NORECOVERY'; Status = 'OK' }) -Tags 'sqmStep'

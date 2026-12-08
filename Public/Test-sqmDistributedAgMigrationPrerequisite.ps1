@@ -400,18 +400,65 @@ JOIN sys.availability_groups ag ON ag.group_id = adc.group_id WHERE ag.name = @n
 				}
 				$tgtMajor = 0
 				try { $tgtMajor = ([version]$info['tgt'].ProductVersion).Major } catch { Write-Verbose $_.Exception.Message }
+				# Standardpfade des Ziels: Ab SQL Server 2017 legt Autoseed Dateien, deren Quellverzeichnis auf dem
+				# Ziel fehlt (andere Laufwerksbuchstaben), dort ab; der Assistent restauriert bei Manual Seeding
+				# per MOVE dorthin. Andere Buchstaben sind dann kein Problem, sofern diese Pfade existieren.
+				$defData = ''; $defLog = ''
+				try
+				{
+					$dp = & $q $TargetInstance "SELECT CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultDataPath')) AS D, CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultLogPath')) AS L" $null | Select-Object -First 1
+					if ($dp) { $defData = [string]$dp.D; $defLog = [string]$dp.L }
+				}
+				catch { Write-Verbose $_.Exception.Message }
+				$defaultsOk = $false
+				if ($defData -and $defLog)
+				{
+					$defaultsOk = $true
+					foreach ($dd in (@($defData, $defLog) | Sort-Object -Unique))
+					{
+						$dr = & $q $TargetInstance 'DECLARE @t TABLE (FileExists int, IsDir int, ParentExists int); INSERT @t EXEC master.dbo.xp_fileexist @d; SELECT IsDir FROM @t' @{ d = $dd.TrimEnd('\') } | Select-Object -First 1
+						if (-not $dr -or $dr.IsDir -ne 1) { $defaultsOk = $false }
+					}
+				}
+				$relocate = ($missing.Count -gt 0 -and $tgtMajor -ge 14 -and $defaultsOk)
 				$pathSeverity = if ($tgtMajor -eq 13) { 'Blocker' } else { 'Warning' }
-				& $add 'tgt.paths' 'Ziel' 'Dateipfade auf dem Ziel vorhanden' $pathSeverity ($missing.Count -eq 0) 'Alle Quellpfade existieren auf dem Ziel.' 'All source paths exist on the target.' `
+				$pathOkDe = if ($relocate) { "Quellpfade fehlen auf dem Ziel ($($missing -join '; ')). Die Dateien landen in den Standardpfaden des Ziels (Daten: $defData, Log: $defLog)." } else { 'Alle Quellpfade existieren auf dem Ziel.' }
+				$pathOkEn = if ($relocate) { "Source paths are missing on the target ($($missing -join '; ')). Files go to the target's default paths (data: $defData, log: $defLog)." } else { 'All source paths exist on the target.' }
+				& $add 'tgt.paths' 'Ziel' 'Dateipfade auf dem Ziel vorhanden' $pathSeverity ($missing.Count -eq 0 -or $relocate) $pathOkDe $pathOkEn `
 					"Auf dem Ziel fehlen: $($missing -join '; ')" "Missing on the target: $($missing -join '; ')" 'Pfade auf dem Ziel anlegen, sonst kann das Autoseed scheitern (unter SQL Server 2016 müssen die Pfade identisch sein).' 'Create the paths on the target, otherwise autoseed can fail (on SQL Server 2016 the paths must be identical).'
 
 				$vols = @(& $q $TargetInstance @"
 SELECT DISTINCT vs.volume_mount_point, vs.available_bytes / 1048576 AS AvailableMB
 FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs
 "@ $null)
+				# Laufwerke ohne vorhandene Datenbankdatei (z. B. neue Daten-/Log-Platte) ergaenzen
+				try
+				{
+					foreach ($fd in @(& $q $TargetInstance 'DECLARE @t TABLE (drive char(1), mb int); INSERT @t EXEC master.sys.xp_fixeddrives; SELECT drive, mb FROM @t' $null))
+					{
+						$mp = "$($fd.drive):\"
+						if (-not ($vols | Where-Object { $_.volume_mount_point -eq $mp })) { $vols += [PSCustomObject]@{ volume_mount_point = $mp; AvailableMB = $fd.mb } }
+					}
+				}
+				catch { Write-Verbose $_.Exception.Message }
+				# Platzbedarf je Ziel-Volume anhand des tatsaechlichen Zielpfads (nicht des Quellbuchstabens)
+				$needByVol = @{}
+				foreach ($f in $srcFiles)
+				{
+					$dir = [System.IO.Path]::GetDirectoryName($f.physical_name)
+					$tPath = $f.physical_name
+					if ($missing -contains $dir)
+					{
+						$defDir = if ($f.FileType -eq 'LOG') { $defLog } else { $defData }
+						if ($relocate -and $defDir) { $tPath = $defDir.TrimEnd('\') + '\' + [System.IO.Path]::GetFileName($f.physical_name) }
+					}
+					$best = $vols | Where-Object { $tPath -like "$($_.volume_mount_point)*" } | Sort-Object { $_.volume_mount_point.Length } -Descending | Select-Object -First 1
+					if ($best) { $needByVol[$best.volume_mount_point] = [double]$needByVol[$best.volume_mount_point] + [double]$f.SizeMB }
+				}
 				$short = @()
 				foreach ($v in $vols)
 				{
-					$need = ($srcFiles | Where-Object { $_.physical_name -like "$($v.volume_mount_point)*" } | Measure-Object -Property SizeMB -Sum).Sum
+					$need = $needByVol[$v.volume_mount_point]
 					if ($need -and ($need * 1.1) -gt [double]$v.AvailableMB) { $short += "$($v.volume_mount_point) (benötigt ca. $([math]::Round($need)) MB, frei $($v.AvailableMB) MB)" }
 				}
 				& $add 'tgt.space' 'Ziel' 'Freier Platz auf dem Ziel' 'Warning' ($short.Count -eq 0) 'Genug freier Platz auf den Zielvolumes.' 'Enough free space on the target volumes.' `

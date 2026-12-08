@@ -1,5 +1,17 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.255.0] - 2026-12-08
+
+### Behoben: Distributed AG mit unterschiedlicher Plattenkonfiguration (andere Laufwerksbuchstaben)
+
+Haben Quelle und Ziel andere Laufwerksbuchstaben, ging die Distributed-AG-Migration an drei Stellen schief:
+
+- `Add-sqmDatabaseToDistributedAg` (Manual Seeding) restaurierte ohne `MOVE`. Das schlaegt fehl, sobald das Quellverzeichnis auf dem Ziel nicht existiert. Jetzt liest die Funktion per `RESTORE FILELISTONLY` die Dateien, prueft je Datei, ob das Verzeichnis auf dem Ziel existiert, und verschiebt fehlende Dateien in die Standard-Daten- bzw. Logpfade der Zielinstanz. Gibt es dort keinen Standardpfad, bricht sie mit klarer Meldung ab. Im Ergebnis steht der Schritt "Relocate files".
+- `Test-sqmDistributedAgMigrationPrerequisite` meldete fehlende Quellpfade als Warnung, obwohl Autoseed ab SQL Server 2017 in die Standardpfade des Ziels ausweicht. Jetzt gilt der Check als bestanden, wenn die Standardpfade des Ziels existieren, und nennt sie in der Meldung. Unter SQL Server 2016 bleibt es ein Blocker.
+- Die Platzpruefung ordnete den Bedarf ueber den Quell-Laufwerksbuchstaben den Zielvolumes zu. Bei anderen Buchstaben fand sie nichts und meldete "genug Platz", ohne zu pruefen. Jetzt wird der Bedarf am tatsaechlichen Zielpfad (Standardpfad bei fehlendem Quellverzeichnis) gemessen, Laufwerke ohne vorhandene Datenbankdatei werden per `xp_fixeddrives` ergaenzt.
+
+Pester-Tests decken PreCheck und MOVE-Restore ab (gegen Mocks, nicht gegen echte Server). Nicht geprueft: Autoseed ueber echte, unterschiedlich konfigurierte Server und Mount-Point-Volumes.
+
 ## [1.9.254.0] - 2026-12-08
 
 ### Behoben: Distributed-AG-PreCheck blockiert bei leerer Ziel-AG
