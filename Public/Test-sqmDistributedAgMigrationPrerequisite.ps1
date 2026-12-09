@@ -553,9 +553,9 @@ WHERE ag.name = @n
 					"Nicht auf AUTOMATIC: $($notAuto -join ', ')" "Not set to AUTOMATIC: $($notAuto -join ', ')" 'Auf der Ziel-AG je Replikat SEEDING_MODE = AUTOMATIC setzen (ALTER AVAILABILITY GROUP ... MODIFY REPLICA) oder manuelles Seeding wählen.' 'Set SEEDING_MODE = AUTOMATIC per replica on the target AG (ALTER AVAILABILITY GROUP ... MODIFY REPLICA) or choose manual seeding.'
 				if ($tgtRep.Count -gt 1)
 				{
-					& $add 'tgt.createany' 'Ziel' 'CREATE ANY DATABASE auf Ziel-Replikaten' 'Warning' $false '' '' `
-						"Die Ziel-AG hat $($tgtRep.Count) Replikate. Das Recht CREATE ANY DATABASE wird nur auf dem Ziel-Primary gesetzt und lässt sich nicht abfragen." "The target AG has $($tgtRep.Count) replicas. CREATE ANY DATABASE is only granted on the target primary and cannot be queried." `
-						'Wird beim Anlegen auf jedem Ziel-Replikat automatisch gesetzt. Manuell: ALTER AVAILABILITY GROUP [Ziel-AG] GRANT CREATE ANY DATABASE (auf jedem Replikat).' 'Granted automatically on every target replica when creating. Manually: ALTER AVAILABILITY GROUP [target AG] GRANT CREATE ANY DATABASE (on every replica).'
+					& $add 'tgt.createany' 'Ziel' 'CREATE ANY DATABASE auf Ziel-Replikaten' 'Warning' $true `
+						"Die Ziel-AG hat $($tgtRep.Count) Replikate. Das Recht lässt sich nicht abfragen; es wird beim Anlegen und durch Repair-sqmDagEndpointAccess auf jedem Replikat gesetzt." "The target AG has $($tgtRep.Count) replicas. The permission cannot be queried; it is granted on every replica when creating and by Repair-sqmDagEndpointAccess." `
+						'Manuell: ALTER AVAILABILITY GROUP [Ziel-AG] GRANT CREATE ANY DATABASE (auf jedem Replikat).' 'Manually: ALTER AVAILABILITY GROUP [target AG] GRANT CREATE ANY DATABASE (on every replica).'
 				}
 			}
 			catch

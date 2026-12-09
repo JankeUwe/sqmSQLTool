@@ -463,10 +463,12 @@ Describe 'Test-sqmDistributedAgMigrationPrerequisite' {
         $r = Test-sqmDistributedAgMigrationPrerequisite @script:pre
         ($r.Blockers | Where-Object { $_.Id -eq 'tgt.seedmode' }).MessageDe | Should -Match 'T2'
     }
-    It 'warnt bei mehreren Ziel-Replikaten wegen CREATE ANY DATABASE' {
+    It 'meldet bei mehreren Ziel-Replikaten CREATE ANY DATABASE als nicht abfragbar, aber automatisch gesetzt (kein Warn)' {
         $global:PreReplicas = @([PSCustomObject]@{ replica_server_name = 'T1'; seeding_mode_desc = 'AUTOMATIC' }, [PSCustomObject]@{ replica_server_name = 'T2'; seeding_mode_desc = 'AUTOMATIC' })
         $r = Test-sqmDistributedAgMigrationPrerequisite @script:pre
-        ($r.Warnings | Where-Object { $_.Id -eq 'tgt.createany' }).RemedyDe | Should -Match 'GRANT CREATE ANY DATABASE'
+        $c = $r.Checks | Where-Object { $_.Id -eq 'tgt.createany' }
+        $c.Status | Should -Be 'Pass'
+        $c.MessageEn | Should -Match 'every replica'
     }
     It 'warnt vor frueheren Seeding-Fehlern auf dem Ziel' {
         $global:PreSeedFail = @([PSCustomObject]@{ DatabaseName = 'AppDb' }, [PSCustomObject]@{ DatabaseName = 'FremdDb' })

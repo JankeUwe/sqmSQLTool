@@ -1,5 +1,11 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.258.0] - 2026-12-09
+
+### Korrektur: PreCheck warnt nicht mehr dauerhaft wegen CREATE ANY DATABASE
+
+`Test-sqmDistributedAgMigrationPrerequisite` meldete bei einer Ziel-AG mit mehreren Replikaten immer eine Warnung zu `CREATE ANY DATABASE`, auch nachdem `Repair-sqmDagEndpointAccess` das Recht auf allen Replikaten gesetzt hatte. SQL Server bietet keine Abfrage dafuer, die Warnung liess sich also nie beseitigen. Der Check gilt jetzt als bestanden und nennt, dass das Recht beim Anlegen und durch `Repair-sqmDagEndpointAccess` auf jedem Replikat gesetzt wird.
+
 ## [1.9.257.0] - 2026-12-09
 
 ### Neu: Distributed AG prueft und bereinigt Endpoint-Rechte und -Ports je Seite
