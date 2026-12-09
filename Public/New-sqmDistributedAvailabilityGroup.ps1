@@ -43,7 +43,22 @@
     Name of the Distributed AG. Default: <PrimaryAgName>_<SecondaryAgName>.
 
 .PARAMETER EndpointPort
-    TCP port of the database mirroring endpoint on both sides (used in LISTENER_URL). Default: 5022.
+    TCP port of the database mirroring endpoint, used for both sides unless PrimaryEndpointPort or
+    SecondaryEndpointPort is given. If neither is given, the port is read from the endpoints of each side.
+    Default if nothing can be read: 5022.
+
+.PARAMETER PrimaryEndpointPort
+    Endpoint port of the primary side (LISTENER_URL of the primary AG). Overrides EndpointPort.
+
+.PARAMETER SecondaryEndpointPort
+    Endpoint port of the secondary side (LISTENER_URL of the secondary AG). Overrides EndpointPort.
+    The two sides may use different ports.
+
+.PARAMETER SkipEndpointAccess
+    Do not create logins and GRANT CONNECT automatically. By default every replica of each side gets
+    CONNECT on its endpoint for the service accounts of all replicas of the other side, and
+    CREATE ANY DATABASE is granted for automatic seeding on every replica of the secondary AG.
+    ServiceAccount is granted in addition.
 
 .PARAMETER OutputPath
     Output directory for detailed logs. Default: C:\System\WinSrvLog\MSSQL
@@ -102,6 +117,14 @@ function New-sqmDistributedAvailabilityGroup
 		[Parameter(Mandatory = $false)]
 		[ValidateRange(1024, 65535)]
 		[int]$EndpointPort = 5022,
+		[Parameter(Mandatory = $false)]
+		[ValidateRange(1024, 65535)]
+		[int]$PrimaryEndpointPort,
+		[Parameter(Mandatory = $false)]
+		[ValidateRange(1024, 65535)]
+		[int]$SecondaryEndpointPort,
+		[Parameter(Mandatory = $false)]
+		[switch]$SkipEndpointAccess,
 		[Parameter(Mandatory = $false)]
 		[string]$OutputPath = (Join-Path (Get-sqmDefaultOutputPath) 'DistributedAG'),
 		[Parameter(Mandatory = $false)]
@@ -198,13 +221,60 @@ WHERE ag.name = @AgName AND ars.is_local = 1
 				Details = "AG=$SecondaryAgName, Role=$($secondaryAg.role_desc)"
 			})
 
+			# Step 2b: Endpoints beider Seiten lesen (Port, Dienstkonto je Replikat) und Ports festlegen
+			$seedingModeSql = if ($EnableAutoSeed -or $SeedingMode -eq 'Automatic') { 'AUTOMATIC' } else { 'MANUAL' }
+			$topoP = @(); $topoS = @()
+			try
+			{
+				$topoP = @(Get-sqmDagEndpointTopology -SqlInstance $PrimaryInstance -AgName $PrimaryAgName -SqlCredential $SqlCredential)
+				$topoS = @(Get-sqmDagEndpointTopology -SqlInstance $SecondaryInstance -AgName $SecondaryAgName -SqlCredential $SqlCredential)
+			}
+			catch { Invoke-sqmLogging -Message "Endpoint topology could not be read: $($_.Exception.Message)" -FunctionName $functionName -Level "WARNING" }
+			foreach ($bad in @(@($topoP) + @($topoS) | Where-Object { $_.Error }))
+			{
+				Write-Warning "Replica [$($bad.Node)] is not reachable or has no endpoint: $($bad.Error)"
+			}
+			$sideP = Get-sqmDagSidePort -Nodes $topoP
+			$sideS = Get-sqmDagSidePort -Nodes $topoS
+			$portP = if ($PrimaryEndpointPort) { $PrimaryEndpointPort } elseif ($PSBoundParameters.ContainsKey('EndpointPort')) { $EndpointPort } elseif ($sideP.Port) { $sideP.Port } else { $EndpointPort }
+			$portS = if ($SecondaryEndpointPort) { $SecondaryEndpointPort } elseif ($PSBoundParameters.ContainsKey('EndpointPort')) { $EndpointPort } elseif ($sideS.Port) { $sideS.Port } else { $EndpointPort }
+			# Eine LISTENER_URL mit falschem Port ergibt eine Distributed AG, deren Knoten nie verbindet
+			foreach ($chk in @(@('primary', $PrimaryInstance, $sideP, $portP), @('secondary', $SecondaryInstance, $sideS, $portS)))
+			{
+				if ($chk[2].Port -and $chk[2].Port -ne $chk[3])
+				{
+					throw "The endpoint on the $($chk[0]) side [$($chk[1])] listens on port $($chk[2].Port), but port $($chk[3]) was requested for the LISTENER_URL. Use port $($chk[2].Port) (omit EndpointPort or set the $($chk[0]) endpoint port)."
+				}
+				if ($chk[2].Conflict) { Write-Warning "The replicas of the $($chk[0]) side use different endpoint ports ($($chk[2].Ports -join ', ')). A single LISTENER_URL port cannot fit all of them." }
+			}
+			$steps.Add([PSCustomObject]@{
+				Step = 'Resolve Endpoint Ports'
+				Status = 'OK'
+				Details = "Primary port $portP, secondary port $portS"
+			})
+
 			# Step 3: Create Distributed AG on primary
 			Invoke-sqmLogging -Message "Erstelle Distributed AG [$dagName]" -FunctionName $functionName -Level "INFO"
 
-			$seedingModeSql = if ($EnableAutoSeed -or $SeedingMode -eq 'Automatic') { 'AUTOMATIC' } else { 'MANUAL' }
+			# Step 3a0: CONNECT auf den Endpoints fuer die Dienstkonten der Gegenseite (alle Replikate)
+			$accessDone = $false
+			if (-not $SkipEndpointAccess -and (@($topoP | Where-Object { -not $_.Error }).Count -gt 0) -and (@($topoS | Where-Object { -not $_.Error }).Count -gt 0))
+			{
+				$accessSteps = @(Set-sqmDagEndpointAccess -NodesA $topoP -NodesB $topoS -AdditionalAccount @($ServiceAccount) -SqlCredential $SqlCredential -WhatIf:$false)
+				$accessFailed = @($accessSteps | Where-Object { $_.Status -eq 'FAILED' })
+				$granted = @($accessSteps | Where-Object { $_.Status -eq 'OK' }).Count
+				foreach ($f in $accessFailed) { Write-Warning "GRANT CONNECT for [$($f.Account)] on [$($f.Node)] failed: $($f.Detail)" }
+				$steps.Add([PSCustomObject]@{
+					Step = 'Grant Endpoint Access'
+					Status = $(if ($accessFailed.Count -gt 0) { 'WARNING' } else { 'OK' })
+					Details = "$granted granted, $(@($accessSteps | Where-Object { $_.Status -eq 'Present' }).Count) already present, $($accessFailed.Count) failed"
+				})
+				Write-Information -MessageData ([PSCustomObject]@{ Step = 'Grant Endpoint Access'; Status = $(if ($accessFailed.Count -gt 0) { 'WARNING' } else { 'OK' }) }) -Tags 'sqmStep'
+				$accessDone = $true
+			}
 
 			# Step 3a: Service Account Login + GRANT CONNECT (wenn angegeben)
-			if ($ServiceAccount)
+			if ($ServiceAccount -and -not $accessDone)
 			{
 				Invoke-sqmLogging -Message "Creating service account login and GRANT CONNECT on both sides" -FunctionName $functionName -Level "INFO"
 
@@ -231,12 +301,12 @@ CREATE AVAILABILITY GROUP [$dagName]
 WITH (DISTRIBUTED)
 AVAILABILITY GROUP ON
     N'$PrimaryAgName' WITH
-        (LISTENER_URL = N'TCP://$($PrimaryFqdn):$EndpointPort',
+        (LISTENER_URL = N'TCP://$($PrimaryFqdn):$portP',
          AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT,
          FAILOVER_MODE = MANUAL,
          SEEDING_MODE = $seedingModeSql),
     N'$SecondaryAgName' WITH
-        (LISTENER_URL = N'TCP://$($SecondaryFqdn):$EndpointPort',
+        (LISTENER_URL = N'TCP://$($SecondaryFqdn):$portS',
          AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT,
          FAILOVER_MODE = MANUAL,
          SEEDING_MODE = $seedingModeSql)
@@ -264,13 +334,23 @@ AVAILABILITY GROUP ON
 			# Step 3c: GRANT CREATE ANY DATABASE auf Secondary AG fuer AutoSeed
 			if ($seedingModeSql -eq 'AUTOMATIC')
 			{
-				$grantCreateSql = "ALTER AVAILABILITY GROUP [$SecondaryAgName] GRANT CREATE ANY DATABASE"
-				Invoke-DbaQuery -EnableException @secondaryConnParams -Query $grantCreateSql -ErrorAction Stop
+				if (@($topoS | Where-Object { -not $_.Error }).Count -gt 0)
+				{
+					foreach ($cs in @(Set-sqmDagCreateAnyDatabase -Nodes $topoS -AgName $SecondaryAgName -SqlCredential $SqlCredential -WhatIf:$false | Where-Object { $_.Status -eq 'FAILED' }))
+					{
+						Write-Warning "GRANT CREATE ANY DATABASE failed on [$($cs.Node)]: $($cs.Detail)"
+					}
+				}
+				else
+				{
+					$grantCreateSql = "ALTER AVAILABILITY GROUP [$SecondaryAgName] GRANT CREATE ANY DATABASE"
+					Invoke-DbaQuery -EnableException @secondaryConnParams -Query $grantCreateSql -ErrorAction Stop
+				}
 
 				$steps.Add([PSCustomObject]@{
 					Step = 'Grant Create Any Database'
 					Status = 'OK'
-					Details = "Automatic seeding needs CREATE ANY DATABASE on the secondary AG"
+					Details = "Automatic seeding needs CREATE ANY DATABASE on every replica of the secondary AG"
 				})
 			}
 
@@ -281,13 +361,13 @@ AVAILABILITY GROUP ON
 ALTER AVAILABILITY GROUP [$dagName] JOIN
 AVAILABILITY GROUP ON
 	N'$PrimaryAgName' WITH (
-		LISTENER_URL = N'TCP://$($PrimaryFqdn):$EndpointPort',
+		LISTENER_URL = N'TCP://$($PrimaryFqdn):$portP',
 		AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT,
 		FAILOVER_MODE = MANUAL,
 		SEEDING_MODE = $seedingModeSql
 	),
 	N'$SecondaryAgName' WITH (
-		LISTENER_URL = N'TCP://$($SecondaryFqdn):$EndpointPort',
+		LISTENER_URL = N'TCP://$($SecondaryFqdn):$portS',
 		AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT,
 		FAILOVER_MODE = MANUAL,
 		SEEDING_MODE = $seedingModeSql

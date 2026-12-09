@@ -138,6 +138,7 @@ $categoryMap = @{
     'New-sqmRestoreDatabaseJob'           = 'Backup & Recovery'
     'New-sqmCertificateRequest'           = 'Certificates & TLS Security'
     'New-sqmDistributedAvailabilityGroup' = 'Always On & Availability Groups'
+    'Repair-sqmDagEndpointAccess' = 'Always On & Availability Groups'
     'New-sqmOlaMaintenanceJobs'           = 'Backup & Recovery'
     'New-sqmOlaSysDbBackupJob'            = 'Backup & Recovery'
     'New-sqmOlaUsrDbBackupJob'            = 'Backup & Recovery'

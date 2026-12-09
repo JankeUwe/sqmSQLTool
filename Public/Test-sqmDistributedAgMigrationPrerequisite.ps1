@@ -41,7 +41,13 @@
     FQDN des Ziels für die LISTENER_URL (optional, aktiviert DNS- und Port-Test).
 
 .PARAMETER EndpointPort
-    Erwarteter Endpoint-Port. Standard 5022.
+    Erwarteter Endpoint-Port beider Seiten. Standard 5022.
+
+.PARAMETER SourceEndpointPort
+    Erwarteter Endpoint-Port der Quelle. Standard: EndpointPort.
+
+.PARAMETER TargetEndpointPort
+    Erwarteter Endpoint-Port des Ziels. Standard: EndpointPort. Die Seiten duerfen unterschiedliche Ports haben.
 
 .PARAMETER SeedingMode
     Automatic oder Manual. Bei Manual wird der Backup-Pfad geprüft.
@@ -71,6 +77,8 @@
 		[string]$SourceFqdn,
 		[string]$TargetFqdn,
 		[ValidateRange(1024, 65535)][int]$EndpointPort = 5022,
+		[ValidateRange(1024, 65535)][int]$SourceEndpointPort,
+		[ValidateRange(1024, 65535)][int]$TargetEndpointPort,
 		[ValidateSet('Automatic', 'Manual')][string]$SeedingMode = 'Automatic',
 		[string]$BackupPath
 	)
@@ -78,6 +86,10 @@
 	$cred = $SqlCredential
 	$checks = [System.Collections.Generic.List[PSCustomObject]]::new()
 	$dagName = if ($DistributedAgName) { $DistributedAgName } else { "$($SourceAgName)_$($TargetAgName)" }
+	$plannedPort = @{
+		src = $(if ($SourceEndpointPort) { $SourceEndpointPort } else { $EndpointPort })
+		tgt = $(if ($TargetEndpointPort) { $TargetEndpointPort } else { $EndpointPort })
+	}
 
 	# Englische Bezeichnungen fuer Pruefungsname und Gruppe (die Meldungen selbst liegen zweisprachig vor).
 	$trEn = {
@@ -99,7 +111,8 @@
 			@('^CREATE ANY DATABASE auf Ziel-Replikaten$', 'CREATE ANY DATABASE on target replicas'), @('^Log-Platz auf der Quelle$', 'Log space on the source'),
 			@('^Frühere Seeding-Fehler auf dem Ziel$', 'Earlier seeding failures on the target'), @('^FILESTREAM und In-Memory$', 'FILESTREAM and In-Memory'),
 			@('^Quelle \((.*)\)$', 'Source ($1)'), @('^Ziel \((.*)\)$', 'Target ($1)'), @('^Ziel$', 'Target'), @('^Lokal$', 'Local'),
-			@('^Netzwerk$', 'Network'), @('^Endpoint-Berechtigung$', 'Endpoint permission'), @('^Quelle gegen Ziel$', 'Source versus target')
+			@('^Netzwerk$', 'Network'), @('^Endpoint-Berechtigung$', 'Endpoint permission'), @('^Quelle gegen Ziel$', 'Source versus target'),
+				@('^Alle Replikate erreichbar$', 'All replicas reachable')
 		)
 		foreach ($m in $map) { if ($Text -match $m[0]) { return ($Text -replace $m[0], $m[1]) } }
 		return $Text
@@ -295,8 +308,10 @@ JOIN sys.tcp_endpoints te ON te.endpoint_id = dme.endpoint_id
 				'Kein gestarteter Database-Mirroring-Endpoint gefunden.' 'No started database mirroring endpoint found.' 'Endpoint anlegen und starten (AlwaysOnSetup Schritt 3).' 'Create and start the endpoint (AlwaysOnSetup step 3).'
 			if ($ep)
 			{
-				& $add "$k.endpointport" $cat "Endpoint-Port $EndpointPort" 'Warning' ([int]$ep.port -eq $EndpointPort) "Port stimmt ($EndpointPort)." "Port matches ($EndpointPort)." `
-					"Endpoint lauscht auf $($ep.port), geplant ist $EndpointPort." "Endpoint listens on $($ep.port), planned is $EndpointPort." 'Port im Assistenten auf den tatsaechlichen Wert setzen.' 'Set the port in the wizard to the actual value.'
+				$planned = [int]$plannedPort[$k]
+				& $add "$k.endpointport" $cat "Endpoint-Port $planned" 'Warning' ([int]$ep.port -eq $planned) "Port stimmt ($planned)." "Port matches ($planned)." `
+					"Endpoint [$($ep.name)] auf [$inst] lauscht auf Port $($ep.port), geplant ist $planned. Die LISTENER_URL dieser Seite muss Port $($ep.port) verwenden." "Endpoint [$($ep.name)] on [$inst] listens on port $($ep.port), planned is $planned. The LISTENER_URL of this side must use port $($ep.port)." `
+					"Den Port dieser Seite im Assistenten auf $($ep.port) setzen (die Seiten duerfen unterschiedliche Ports haben). Beim Anlegen wird der tatsaechliche Port automatisch verwendet, wenn keiner vorgegeben ist." "Set the port of this side to $($ep.port) in the wizard (the sides may use different ports). When creating, the actual port is used automatically if none is specified."
 				& $add "$k.endpointrole" $cat 'Endpoint-Rolle' 'Warning' ($ep.role_desc -in 'ALL', 'PARTNER') "Rolle: $($ep.role_desc)." "Role: $($ep.role_desc)." `
 					"Rolle $($ep.role_desc) ist für AG-Betrieb ungeeignet." "Role $($ep.role_desc) is unsuitable for AG operation." 'Rolle ALL verwenden.' 'Use role ALL.'
 			}
@@ -351,30 +366,41 @@ WHERE ag.name = @n
 		& $add 'x.collation' 'Quelle gegen Ziel' 'Serverkollation' 'Warning' $colSame 'Kollationen sind gleich.' 'Collations match.' `
 			"Kollation unterscheidet sich ($($info['src'].Collation) / $($info['tgt'].Collation))." "Collation differs ($($info['src'].Collation) / $($info['tgt'].Collation))." 'Datenbanken behalten ihre Kollation, tempdb-Verhalten und Joins mit Systemobjekten prüfen.' 'Databases keep their collation; check tempdb behavior and joins with system objects.'
 
-		# Dienstkonto der Gegenseite benötigt CONNECT auf dem lokalen Endpoint
-		foreach ($pair in @(@('src', 'tgt', $SourceInstance), @('tgt', 'src', $TargetInstance)))
+		# Dienstkonten der Gegenseite benoetigen CONNECT auf dem Endpoint jedes Replikats (alle Replikate beider Seiten)
+		$topoSrc = @(); $topoTgt = @()
+		try
 		{
-			try
+			$topoSrc = @(Get-sqmDagEndpointTopology -SqlInstance $SourceInstance -AgName $SourceAgName -SqlCredential $cred)
+			$topoTgt = @(Get-sqmDagEndpointTopology -SqlInstance $TargetInstance -AgName $TargetAgName -SqlCredential $cred)
+		}
+		catch { Write-Verbose $_.Exception.Message }
+
+		$unreach = @(@($topoSrc) + @($topoTgt) | Where-Object { $_.Error } | ForEach-Object { "$($_.Node): $($_.Error)" })
+		if (($topoSrc.Count + $topoTgt.Count) -gt 0)
+		{
+			& $add 'x.nodes' 'Endpoint-Berechtigung' 'Alle Replikate erreichbar' 'Warning' ($unreach.Count -eq 0) 'Alle Replikate beider AGs sind erreichbar.' 'All replicas of both AGs are reachable.' `
+				"Nicht lesbar: $($unreach -join '; ')" "Not readable: $($unreach -join '; ')" 'Erreichbarkeit und sysadmin-Recht auf diesen Replikaten pruefen. Ihre Endpoint-Rechte konnten nicht geprueft werden.' 'Check reachability and sysadmin permission on these replicas. Their endpoint permissions could not be checked.'
+		}
+
+		foreach ($dir in @(@('src', $topoSrc, $topoTgt, $TargetInstance), @('tgt', $topoTgt, $topoSrc, $SourceInstance)))
+		{
+			# $dir[1] = Seite, deren Konten sich anmelden; $dir[2] = Seite, deren Endpoints das Recht tragen muessen
+			$accts = @($dir[1] | Where-Object { $_.Grantee } | ForEach-Object { $_.Grantee } | Sort-Object -Unique)
+			$targets = @($dir[2] | Where-Object { -not $_.Error -and $_.EndpointName })
+			if ($accts.Count -eq 0 -or $targets.Count -eq 0) { continue }
+			$missing = @()
+			foreach ($t in $targets)
 			{
-				$otherAcct = (& $q $pair[2] @"
-SELECT TOP 1 service_account FROM sys.dm_server_services WHERE servicename LIKE 'SQL Server (%'
-"@ $null | Select-Object -First 1).service_account
-				$otherInst = if ($pair[0] -eq 'src') { $TargetInstance } else { $SourceInstance }
-				$thisAcct = (& $q $otherInst @"
-SELECT TOP 1 service_account FROM sys.dm_server_services WHERE servicename LIKE 'SQL Server (%'
-"@ $null | Select-Object -First 1).service_account
-				# otherAcct = Konto des Servers $pair[2]; es braucht CONNECT auf dem Endpoint der Gegenseite ($otherInst)
-				$grantees = @(& $q $otherInst @"
-SELECT sp.name AS Grantee FROM sys.server_permissions p
-JOIN sys.server_principals sp ON sp.principal_id = p.grantee_principal_id
-JOIN sys.endpoints e ON e.endpoint_id = p.major_id
-WHERE p.class = 105 AND e.type = 4 AND p.permission_name = 'CONNECT' AND p.state IN ('G', 'W')
-"@ $null | ForEach-Object { $_.Grantee })
-				$ok = ($otherAcct -and ($grantees -contains $otherAcct -or $otherAcct -eq $thisAcct))
-				& $add "x.connect.$($pair[0])" 'Endpoint-Berechtigung' "CONNECT für $otherAcct auf [$otherInst]" 'Warning' ([bool]$ok) "Dienstkonto [$otherAcct] darf sich mit [$otherInst] verbinden." "Service account [$otherAcct] may connect to [$otherInst]." `
-					"Dienstkonto [$otherAcct] hat kein CONNECT auf dem Endpoint von [$otherInst]." "Service account [$otherAcct] has no CONNECT on the endpoint of [$otherInst]." 'Im Assistenten das Dienstkonto angeben, dann wird Login und GRANT CONNECT angelegt.' 'Enter the service account in the wizard; login and GRANT CONNECT are then created.'
+				foreach ($a in $accts)
+				{
+					if ($a -ieq $t.Grantee) { continue }
+					if (@($t.Grantees) -notcontains $a) { $missing += "[$a] on [$($t.Node)]" }
+				}
 			}
-			catch { Write-Verbose $_.Exception.Message }
+			$acctText = $accts -join ', '
+			& $add "x.connect.$($dir[0])" 'Endpoint-Berechtigung' "CONNECT für $acctText auf [$($dir[3])]" 'Warning' ($missing.Count -eq 0) "Alle Konten ($acctText) duerfen sich mit den Endpoints von [$($dir[3])] verbinden." "All accounts ($acctText) may connect to the endpoints of [$($dir[3])]." `
+				"CONNECT fehlt: $($missing -join '; ')" "CONNECT missing: $($missing -join '; ')" `
+				'Wird beim Anlegen automatisch gesetzt (Login und GRANT CONNECT). Fuer eine bestehende Distributed AG: Repair-sqmDagEndpointAccess bzw. Repair im sqmDagManager. Hinweis: Rechte ueber Gruppen werden nicht erkannt.' 'Granted automatically when creating (login and GRANT CONNECT). For an existing Distributed AG: Repair-sqmDagEndpointAccess or Repair in sqmDagManager. Note: permissions granted through groups are not detected.'
 		}
 
 		# ---- Zieldatenbanken, Pfade, Platz ----
@@ -529,7 +555,7 @@ WHERE ag.name = @n
 				{
 					& $add 'tgt.createany' 'Ziel' 'CREATE ANY DATABASE auf Ziel-Replikaten' 'Warning' $false '' '' `
 						"Die Ziel-AG hat $($tgtRep.Count) Replikate. Das Recht CREATE ANY DATABASE wird nur auf dem Ziel-Primary gesetzt und lässt sich nicht abfragen." "The target AG has $($tgtRep.Count) replicas. CREATE ANY DATABASE is only granted on the target primary and cannot be queried." `
-						'Auf jedem weiteren Ziel-Replikat ausführen: ALTER AVAILABILITY GROUP [Ziel-AG] GRANT CREATE ANY DATABASE.' 'Run on every other target replica: ALTER AVAILABILITY GROUP [target AG] GRANT CREATE ANY DATABASE.'
+						'Wird beim Anlegen auf jedem Ziel-Replikat automatisch gesetzt. Manuell: ALTER AVAILABILITY GROUP [Ziel-AG] GRANT CREATE ANY DATABASE (auf jedem Replikat).' 'Granted automatically on every target replica when creating. Manually: ALTER AVAILABILITY GROUP [target AG] GRANT CREATE ANY DATABASE (on every replica).'
 				}
 			}
 			catch
@@ -578,6 +604,7 @@ WHERE mf.type_desc = 'LOG'
 	{
 		if (-not $f[1]) { continue }
 		$fq = $f[1]
+		$netPort = [int]$plannedPort[$f[0]]
 		$resolved = $false
 		try { $resolved = [bool]([System.Net.Dns]::GetHostAddresses($fq) | Select-Object -First 1) } catch { $resolved = $false }
 		& $add "net.dns.$($f[0])" 'Netzwerk' "DNS [$fq]" 'Warning' $resolved "[$fq] wird aufgelöst." "[$fq] resolves." `
@@ -588,13 +615,13 @@ WHERE mf.type_desc = 'LOG'
 			$tcp = New-Object System.Net.Sockets.TcpClient
 			try
 			{
-				$iar = $tcp.BeginConnect($fq, $EndpointPort, $null, $null)
+				$iar = $tcp.BeginConnect($fq, $netPort, $null, $null)
 				$open = ($iar.AsyncWaitHandle.WaitOne(3000, $false) -and $tcp.Connected)
 			}
 			catch { $open = $false }
 			finally { $tcp.Close() }
-			& $add "net.port.$($f[0])" 'Netzwerk' "Port $EndpointPort auf [$fq]" 'Warning' $open "Port $EndpointPort ist erreichbar." "Port $EndpointPort is reachable." `
-				"Port $EndpointPort auf [$fq] antwortet nicht von diesem Rechner." "Port $EndpointPort on [$fq] does not answer from this machine." 'Firewall zwischen den Clustern prüfen (Server zu Server).' 'Check the firewall between the clusters (server to server).'
+			& $add "net.port.$($f[0])" 'Netzwerk' "Port $netPort auf [$fq]" 'Warning' $open "Port $netPort ist erreichbar." "Port $netPort is reachable." `
+				"Port $netPort auf [$fq] antwortet von diesem Rechner nicht. Stimmt der Port mit dem Endpoint dieser Seite ueberein, blockiert eine Firewall oder der Endpoint lauscht auf einem anderen Port." "Port $netPort on [$fq] does not answer from this machine. If the port matches the endpoint of this side, a firewall blocks it or the endpoint listens on another port." 'Endpoint-Port dieser Seite pruefen (siehe Endpoint-Port-Check) und die Firewall zwischen den Clustern (Server zu Server). Dieser Test laeuft vom Rechner des Tools, nicht von Server zu Server.' 'Check the endpoint port of this side (see the endpoint port check) and the firewall between the clusters (server to server). This test runs from the tool machine, not server to server.'
 		}
 	}
 

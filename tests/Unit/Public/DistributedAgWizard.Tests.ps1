@@ -335,6 +335,9 @@ Describe 'Test-sqmDistributedAgMigrationPrerequisite' {
         Mock Invoke-DbaQuery -ModuleName sqmSQLTool {
             switch -Regex ($Query)
             {
+                'AS ReplicaName' { return [PSCustomObject]@{ ReplicaName = "$SqlInstance"; ServerName = "$SqlInstance" } }
+                'AS EndpointName' { return [PSCustomObject]@{ EndpointName = 'Hadr_endpoint'; Port = 5022; State = 'STARTED'; RoleDesc = 'ALL'; ServiceAccount = 'CORP\svc'; DomainName = 'CORP'; HostName = "$SqlInstance" } }
+                'AS Grantee' { return [PSCustomObject]@{ Grantee = 'CORP\svc' } }
                 'SERVERPROPERTY' { return [PSCustomObject]@{ ProductVersion = $(if ("$SqlInstance" -eq 'T1' -and $global:PreTgtVer) { $global:PreTgtVer } else { '16.0.4135.4' }); Edition = 'Enterprise Edition (64-bit)'; IsHadrEnabled = 1; Collation = 'Latin1_General_CI_AS'; IsSysadmin = 1 } }
                 'dm_database_encryption_keys' { return @($global:PreTde) }
                 'FROM sys.certificates' { return @($global:PreCerts) }
@@ -565,5 +568,108 @@ Describe 'GUI-Oberflaeche' {
             $api.Form.Close()
         }
         $script:guiErr | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Distributed AG: unterschiedliche Ports und Dienstkonten je Seite' {
+    BeforeEach {
+        $global:DagSql = [System.Collections.Generic.List[string]]::new()
+        $global:DagGrantees = @{ S1 = @('CORP\svcA'); T1 = @('CORP\svcB') }
+        Mock Invoke-sqmLogging -ModuleName sqmSQLTool { }
+        Mock Start-Sleep -ModuleName sqmSQLTool { }
+        Mock Invoke-DbaQuery -ModuleName sqmSQLTool {
+            $inst = "$SqlInstance"
+            switch -Regex ($Query)
+            {
+                'AS ReplicaName' { return [PSCustomObject]@{ ReplicaName = $inst; ServerName = $inst } }
+                'AS EndpointName' { return [PSCustomObject]@{ EndpointName = 'HADR_Endpoint'; Port = $(if ($inst -eq 'S1') { 5023 } else { 5022 }); State = 'STARTED'; RoleDesc = 'ALL'; ServiceAccount = $(if ($inst -eq 'S1') { 'CORP\svcA' } else { 'CORP\svcB' }); DomainName = 'CORP'; HostName = $inst } }
+                'AS Grantee' { return @($global:DagGrantees[$inst] | ForEach-Object { [PSCustomObject]@{ Grantee = $_ } }) }
+                'MODIFY AVAILABILITY GROUP ON' { $global:DagSql.Add("MODIFY|$inst|$($SqlParameter.ag)|$($SqlParameter.url)"); return $null }
+                'EXEC \(@s\)' { $global:DagSql.Add("$inst|$($SqlParameter.a)|$($SqlParameter.e)|$($SqlParameter.ag)"); return $null }
+                'CREATE AVAILABILITY GROUP' { $global:DagSql.Add("CREATE|$inst|$Query"); return $null }
+                'SERVERPROPERTY' { return [PSCustomObject]@{ ProductVersion = '16.0.4135.4'; Edition = 'Enterprise Edition (64-bit)'; IsHadrEnabled = 1; Collation = 'x'; IsSysadmin = 1 } }
+                'dm_hadr_availability_group_states' { return [PSCustomObject]@{ name = $SqlParameter.n; is_distributed = 0; primary_replica = $inst; role_desc = 'PRIMARY'; synchronization_health_desc = 'HEALTHY' } }
+                'database_mirroring_endpoints' { return [PSCustomObject]@{ name = 'HADR_Endpoint'; state_desc = 'STARTED'; port = $(if ($inst -eq 'S1') { 5023 } else { 5022 }); role_desc = 'ALL'; encryption_algorithm_desc = 'AES' } }
+                'AS MemberAg' { return @([PSCustomObject]@{ MemberAg = 'AG1'; EndpointUrl = 'TCP://s1.x.local:5023' }, [PSCustomObject]@{ MemberAg = 'AG2'; EndpointUrl = 'TCP://t1.x.local:5023' }) }
+                'SELECT COUNT\(\*\) AS C FROM sys.availability_groups' { return [PSCustomObject]@{ C = $(if ($global:DagSql | Where-Object { $_ -like 'CREATE|*' }) { 1 } else { 0 }) } }
+                'role_desc' { return [PSCustomObject]@{ name = 'x'; role_desc = 'PRIMARY'; synchronization_health_desc = 'HEALTHY'; ReplicaCount = 1; DatabaseCount = 1 } }
+                default { return $null }
+            }
+        }
+        $script:rep = @{ SourceInstance = 'S1'; SourceAgName = 'AG1'; TargetInstance = 'T1'; TargetAgName = 'AG2' }
+        $script:newp = @{ PrimaryInstance = 'S1'; PrimaryAgName = 'AG1'; SecondaryInstance = 'T1'; SecondaryAgName = 'AG2' }
+    }
+    AfterEach { Remove-Variable DagSql, DagGrantees -Scope Global -ErrorAction SilentlyContinue }
+
+    It 'Repair: gibt jedem Replikat CONNECT fuer das Konto der Gegenseite' {
+        $r = Repair-sqmDagEndpointAccess @script:rep -Confirm:$false
+        $r.Status | Should -Be 'OK'
+        $global:DagSql | Should -Contain 'S1|CORP\svcB|HADR_Endpoint|'
+        $global:DagSql | Should -Contain 'T1|CORP\svcA|HADR_Endpoint|'
+        ($global:DagSql | Where-Object { $_ -like '*|CORP\svcA|*' -and $_ -like 'S1*' }).Count | Should -Be 0
+        $r.SourcePort | Should -Be 5023
+        $r.TargetPort | Should -Be 5022
+    }
+    It 'Repair: laesst vorhandene Rechte unberuehrt' {
+        $global:DagGrantees = @{ S1 = @('CORP\svcA', 'CORP\svcB'); T1 = @('CORP\svcB', 'CORP\svcA') }
+        $r = Repair-sqmDagEndpointAccess @script:rep -SkipCreateAnyDatabase -Confirm:$false
+        @($global:DagSql | Where-Object { $_ -like '*HADR_Endpoint*' }).Count | Should -Be 0
+        @($r.Steps | Where-Object { $_.Status -eq 'Present' }).Count | Should -Be 2
+    }
+    It 'Repair -WhatIf aendert nichts' {
+        $r = Repair-sqmDagEndpointAccess @script:rep -DistributedAgName 'DAG1' -WhatIf
+        $r.Status | Should -Be 'WHATIF'
+        $global:DagSql.Count | Should -Be 0
+    }
+    It 'Repair: korrigiert den Port der LISTENER_URL auf beiden Seiten' {
+        $r = Repair-sqmDagEndpointAccess @script:rep -DistributedAgName 'DAG1' -Confirm:$false
+        $mod = @($global:DagSql | Where-Object { $_ -like 'MODIFY|*' })
+        $mod.Count | Should -Be 2
+        $mod | Should -Contain 'MODIFY|S1|AG2|TCP://t1.x.local:5022'
+        $mod | Should -Contain 'MODIFY|T1|AG2|TCP://t1.x.local:5022'
+        ($r.Steps | Where-Object { $_.Action -eq 'ListenerUrl' -and $_.Node -eq 'AG1' }).Status | Should -Be 'Present'
+    }
+    It 'Repair: setzt CREATE ANY DATABASE auf dem Ziel' {
+        $null = Repair-sqmDagEndpointAccess @script:rep -Confirm:$false
+        $global:DagSql | Should -Contain 'T1|||AG2'
+    }
+    It 'PreCheck: bewertet Ports je Seite und meldet fehlendes CONNECT mit Konto und Replikat' {
+        $r = Test-sqmDistributedAgMigrationPrerequisite @script:rep -SourceEndpointPort 5023 -TargetEndpointPort 5022
+        ($r.Checks | Where-Object { $_.Id -like '*.endpointport' -and $_.Status -ne 'Pass' }).Count | Should -Be 0
+        $c = @($r.Checks | Where-Object { $_.Id -like 'x.connect.*' -and $_.Status -eq 'Warn' })
+        $c.Count | Should -Be 2
+        ($c.MessageEn -join ' ') | Should -Match 'CORP\\svcB. on .S1'
+        ($c.MessageEn -join ' ') | Should -Match 'CORP\\svcA. on .T1'
+    }
+    It 'PreCheck: nennt den tatsaechlichen Port, wenn er vom geplanten abweicht' {
+        $r = Test-sqmDistributedAgMigrationPrerequisite @script:rep -EndpointPort 5023
+        $w = $r.Checks | Where-Object { $_.Id -eq 'tgt.endpointport' }
+        $w.Status | Should -Be 'Warn'
+        $w.MessageEn | Should -Match 'listens on port 5022'
+        $w.RemedyEn | Should -Match '5022'
+    }
+    It 'New: nimmt ohne Portangabe den tatsaechlichen Port je Seite und vergibt CONNECT automatisch' {
+        $global:DagGrantees = @{ S1 = @('CORP\svcA', 'CORP\svcB'); T1 = @('CORP\svcA', 'CORP\svcB') }
+        $r = New-sqmDistributedAvailabilityGroup @script:newp -PrimaryFqdn 's1.x.local' -SecondaryFqdn 't1.x.local' -OutputPath $script:StateDir -EnableException -Confirm:$false
+        $r.Status | Should -Be 'SUCCESS'
+        $create = ($global:DagSql | Where-Object { $_ -like 'CREATE|*' }) -join ' '
+        $create | Should -Match 'TCP://s1.x.local:5023'
+        $create | Should -Match 'TCP://t1.x.local:5022'
+        $create | Should -Not -Match 't1.x.local:5023'
+    }
+    It 'New: legt fehlende CONNECT-Rechte vor dem Anlegen an' {
+        $r = New-sqmDistributedAvailabilityGroup @script:newp -PrimaryFqdn 's1.x.local' -SecondaryFqdn 't1.x.local' -OutputPath $script:StateDir -EnableException -Confirm:$false
+        $r.Status | Should -Be 'SUCCESS'
+        $global:DagSql | Should -Contain 'S1|CORP\svcB|HADR_Endpoint|'
+        $global:DagSql | Should -Contain 'T1|CORP\svcA|HADR_Endpoint|'
+        ($r.Steps | Where-Object { $_.Step -eq 'Grant Endpoint Access' }).Status | Should -Be 'OK'
+    }
+    It 'New: bricht ab, wenn der angeforderte Port nicht zum Endpoint passt' {
+        { New-sqmDistributedAvailabilityGroup @script:newp -PrimaryFqdn 's1.x.local' -SecondaryFqdn 't1.x.local' -EndpointPort 5022 -OutputPath $script:StateDir -EnableException -Confirm:$false } | Should -Throw '*listens on port 5023*'
+        @($global:DagSql | Where-Object { $_ -like 'CREATE|*' }).Count | Should -Be 0
+    }
+    It 'New: SkipEndpointAccess vergibt keine Rechte' {
+        $null = New-sqmDistributedAvailabilityGroup @script:newp -PrimaryFqdn 's1.x.local' -SecondaryFqdn 't1.x.local' -SkipEndpointAccess -OutputPath $script:StateDir -EnableException -Confirm:$false
+        @($global:DagSql | Where-Object { $_ -like '*|HADR_Endpoint|*' }).Count | Should -Be 0
     }
 }

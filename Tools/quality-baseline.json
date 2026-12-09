@@ -7,7 +7,7 @@
                     "SuppressMessage":  0,
                     "WmiCmdlets":  7,
                     "DbaStopWithoutException":  151,
-                    "PublicWithoutTest":  66,
+                    "PublicWithoutTest":  65,
                     "BareShouldThrow":  33,
                     "SkippedTests":  2,
                     "CoveragePercent":  36.93

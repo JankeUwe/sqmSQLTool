@@ -1,5 +1,18 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.257.0] - 2026-12-09
+
+### Neu: Distributed AG prueft und bereinigt Endpoint-Rechte und -Ports je Seite
+
+Zwei AGs mit verschiedenen Dienstkonten und verschiedenen Endpoint-Ports (zum Beispiel 5023 alt, 5022 neu) ergaben bisher eine Distributed AG, deren Knoten nie verbindet: Das Tool kannte nur einen Port fuer beide Seiten und vergab `GRANT CONNECT` nur fuer ein einziges Konto auf genau den beiden angegebenen Instanzen.
+
+- `New-sqmDistributedAvailabilityGroup` liest vor dem Anlegen je Seite alle Replikate (Endpoint, Port, Dienstkonto). Ohne Portangabe wird je Seite der tatsaechliche Endpoint-Port in die `LISTENER_URL` geschrieben. Neue Parameter `-PrimaryEndpointPort` und `-SecondaryEndpointPort`. Passt ein angeforderter Port nicht zum Endpoint, bricht die Funktion vor dem Anlegen ab, statt eine nicht funktionierende DAG zu erzeugen.
+- Jedes Replikat jeder Seite bekommt Login und `GRANT CONNECT` auf seinem Endpoint fuer die Anmeldekonten aller Replikate der Gegenseite (laeuft ein Dienst als virtuelles Konto oder LocalSystem, wird `DOMAIN\HOST$` genommen). `GRANT CREATE ANY DATABASE` gilt jetzt auf jedem Replikat der Ziel-AG, nicht nur auf der angegebenen Instanz. `-SkipEndpointAccess` schaltet das ab; `-ServiceAccount` wird zusaetzlich vergeben.
+- Neu: `Repair-sqmDagEndpointAccess` repariert eine bestehende Konstellation: fehlende CONNECT-Rechte, `CREATE ANY DATABASE` und mit `-DistributedAgName` die Ports der `LISTENER_URL` (per `MODIFY AVAILABILITY GROUP ON` auf beiden Seiten). Unterstuetzt `-WhatIf`; ein Fehler bei einem Konto oder Replikat bricht die uebrigen Schritte nicht ab.
+- `Test-sqmDistributedAgMigrationPrerequisite`: Ports je Seite (`-SourceEndpointPort`, `-TargetEndpointPort`). Die Warnung zum Endpoint-Port nennt den tatsaechlichen Port, die CONNECT-Pruefung laeuft ueber alle Replikate und nennt fehlende Konten samt Replikat, ein nicht lesbares Replikat wird gemeldet.
+
+Geprueft: Pester-Tests gegen Mocks (zwei Seiten mit verschiedenen Konten und Ports, 89 gruen) und Windows PowerShell 5.1 Syntaxpruefung. Nicht geprueft: echte Domaenen-Cluster; `CREATE LOGIN ... FROM WINDOWS` fuer Computerkonten setzt die AD-Aufloesung auf dem SQL Server voraus. Rechte, die ueber Gruppen gelten, erkennt der PreCheck nicht und meldet sie als fehlend.
+
 ## [1.9.256.0] - 2026-12-09
 
 ### Neu: Datums-/Zeitauswahl in der GUI statt Texteingabe
