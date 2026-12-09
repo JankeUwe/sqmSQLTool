@@ -1,5 +1,11 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.256.0] - 2026-12-09
+
+### Neu: Datums-/Zeitauswahl in der GUI statt Texteingabe
+
+`Show-sqmToolGui` erzeugte fuer `[datetime]`-Parameter ein einfaches Textfeld, bei `Grant-sqmTemporarySysadmin -StartDate` musste das Datum also von Hand im richtigen Format getippt werden. Jetzt erscheint ein Date/Time Picker (Format `yyyy-MM-dd HH:mm`, Kalender zum Aufklappen). Die Checkbox im Picker entscheidet, ob der Parameter uebergeben wird: ohne Haken bleibt er weg (sofortige Vergabe), mit Haken wird der gewaehlte Zeitpunkt als `[datetime]` gebunden. Die Befehlsvorschau zeigt den Wert, Pflicht-Datumsparameter gelten erst mit gesetztem Haken als ausgefuellt. Gilt fuer alle Funktionen mit `[datetime]`-Parameter. Geprueft per Syntaxcheck und Picker-Logik unter PowerShell 5.1; die komplette GUI wurde nicht interaktiv durchgeklickt.
+
 ## [1.9.255.0] - 2026-12-08
 
 ### Behoben: Distributed AG mit unterschiedlicher Plattenkonfiguration (andere Laufwerksbuchstaben)

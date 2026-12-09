@@ -509,6 +509,10 @@
 			{
 				if ($ctrl.SelectedItem) { $parts.Add("-$pname $($ctrl.SelectedItem)") }
 			}
+			elseif ($ctrl -is [System.Windows.Forms.DateTimePicker])
+			{
+				if ($ctrl.Checked) { $parts.Add("-$pname '" + $ctrl.Value.ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture) + "'") }
+			}
 			else
 			{
 				$val = $ctrl.Text
@@ -721,6 +725,20 @@
 				$values = if ($validValues) { $validValues } else { [Enum]::GetNames($pt) }
 				foreach ($ev in $values) { [void]$ctrl.Items.Add($ev) }
 				$ctrl.Add_SelectedIndexChanged($updatePreview)
+			}
+			elseif ($pt -eq [datetime] -or $pt -eq [Nullable[datetime]])
+			{
+				# Date/time picker instead of free text. The tick box is the "value set" switch:
+				# unchecked = parameter not passed (optional parameters stay optional).
+				$ctrl = New-Object System.Windows.Forms.DateTimePicker
+				$ctrl.Format = 'Custom'
+				$ctrl.CustomFormat = 'yyyy-MM-dd HH:mm'
+				$ctrl.ShowCheckBox = $true
+				$ctrl.ShowUpDown = $false
+				$ctrl.Width = 180
+				$ctrl.Value = [datetime]::Now.Date.AddHours([datetime]::Now.Hour + 1)
+				$ctrl.Checked = $false
+				$ctrl.Add_ValueChanged($updatePreview)
 			}
 			elseif ($pt.Name -eq 'PSCredential')
 			{
@@ -1105,6 +1123,7 @@
 		$ctrl = $script:guiState.Controls[$pname]
 		if ($ctrl -is [System.Windows.Forms.CheckBox]) { return $ctrl.Checked }
 		if ($ctrl -is [System.Windows.Forms.ComboBox]) { return [bool]$ctrl.SelectedItem }
+		if ($ctrl -is [System.Windows.Forms.DateTimePicker]) { return $ctrl.Checked }
 		return -not [string]::IsNullOrWhiteSpace($ctrl.Text)
 	}
 
@@ -1166,6 +1185,7 @@
 					elseif ($ctrl.Checked) { $params[$pname] = $true }
 				}
 				elseif ($ctrl -is [System.Windows.Forms.ComboBox]) { if ($ctrl.SelectedItem) { $params[$pname] = [string]$ctrl.SelectedItem } }
+				elseif ($ctrl -is [System.Windows.Forms.DateTimePicker]) { if ($ctrl.Checked) { $params[$pname] = [datetime]$ctrl.Value } }
 				else
 				{
 					if (-not [string]::IsNullOrWhiteSpace($ctrl.Text))
