@@ -1,5 +1,21 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.259.0] - 2026-12-11
+
+### Neu: Test-sqmEncryptionStatus prueft die Verschluesselung einer Instanz und gibt Empfehlungen aus
+
+Bisher pruefte jede Funktion nur einen Teil: `Get-sqmTlsStatus` den Host, `Get-sqmUnencryptedConnection` die offenen Verbindungen, `Get-sqmCertificateReport` die Zertifikate. `Test-sqmEncryptionStatus` fasst die Frage "Wie gut ist diese Instanz verschluesselt?" in einem Aufruf zusammen, bewertet jeden Punkt mit OK, Info, Warning oder Critical und liefert je Befund eine Empfehlung und, wo es eine gibt, einen fertigen Befehl oder ein T-SQL-Geruest.
+
+- Verbindungen: Force Encryption, Strict Encryption (TDS 8.0, ab SQL Server 2022), gebundenes Zertifikat oder selbstsigniertes Standardzertifikat, aktuell offene unverschluesselte Remote-Verbindungen mit den haeufigsten Programmen, Authentifizierung (NTLM statt Kerberos), AG-/Mirroring- und Service-Broker-Endpoints (kein Verschluesselungsschutz, nur "supported", RC4), Linked Server mit veralteten Providern.
+- Ruhende Daten: TDE-Abdeckung der Benutzerdatenbanken, Schluessellaenge, laufende Verschluesselung, TDE-Zertifikat (kein Eintrag ueber eine Sicherung des privaten Schluessels ist Critical, abgelaufen ist Warning), Backup-Verschluesselung im msdb-Verlauf (TDE-Datenbanken gelten als geschuetzt).
+- Mit `-CheckOperatingSystem`: SCHANNEL-Protokolle (TLS 1.0/1.1/1.2) und das gebundene Zertifikat im Computerspeicher (vorhanden, privater Schluessel, Ablauf, Hostname, Schluessellaenge, Signatur, Kette, Server Authentication). Lokal oder per PowerShell-Remoting.
+- Mit `-IncludeColumnEncryption`: Always Encrypted und Cell-Level-Schluessel (eine kleine Katalogabfrage je Datenbank, deshalb standardmaessig aus).
+- Ausgabe: ein Objekt je Instanz mit Status, Zaehlern, `Findings` und nach Schwere sortierten `Recommendations`; mit `-AsFindings` ein Objekt je Befund; mit `-Report` HTML, TXT und CSV.
+
+Nur lesender Zugriff auf Katalogsichten und DMVs (kein Scan von Tabellen- oder Indexdaten); der msdb-Verlauf wird auf `-BackupDays` (Standard 30) begrenzt. Grenzen sind in der Hilfe benannt: offene Verbindungen sind eine Momentaufnahme, die TLS-Version einer Verbindung zeigt SQL Server nicht, Backups externer Agents erscheinen im msdb ohne Schluesselangabe, BitLocker und EKM werden nicht bewertet. Ohne VIEW SERVER STATE meldet die Funktion eine Warnung, statt ein sauberes Ergebnis vorzutaeuschen.
+
+Geprueft: Live unter Windows PowerShell 5.1 gegen SQL Server 2025 (Linux-Container) mit angelegtem Szenario (TDE mit AES_256 und AES_128, Zertifikat mit und ohne Sicherung, Endpoint in allen Modi, verschluesselte und unverschluesselte Backups); die Endpoint-Werte (`NONE, AES` fuer SUPPORTED) und der Protektortyp `CERTIFICATE_OAEP_256` stammen aus diesem Lauf. 67 Pester-Tests gegen Mocks, Quality Gate gruen. Der OS-Sammelblock lief unter 5.1 gegen temporaere Zertifikate im Benutzerspeicher. Nicht geprueft: eine Windows-Instanz (der Lab-Host hat keine; die Bewertung von `-CheckOperatingSystem` und Triple DES, Express, Standard vor 2019 und EKM ist nur durch Mocks belegt), der Remoting-Pfad von `-CheckOperatingSystem` und `Always Encrypted` mit echten Spalten.
+
 ## [1.9.258.0] - 2026-12-09
 
 ### Korrektur: PreCheck warnt nicht mehr dauerhaft wegen CREATE ANY DATABASE

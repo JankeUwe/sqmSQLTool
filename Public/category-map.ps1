@@ -186,6 +186,7 @@ $categoryMap = @{
     'Test-sqmDistributedAgMigrationPrerequisite' = 'Always On & Availability Groups'
     'Test-sqmDistributedAgReadiness'      = 'Always On & Availability Groups'
     'Test-sqmDriverInstalled'             = 'SQL Drivers & Tools Installation'
+    'Test-sqmEncryptionStatus'            = 'Certificates & TLS Security'
     'Test-sqmLoginGroupAccess'            = 'Login & User Security'
     'Test-sqmDiscoveryAccess'            = 'Login & User Security'
     'Test-sqmMaxDop'                      = 'Performance Analysis & Optimization'

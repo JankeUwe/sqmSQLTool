@@ -146,7 +146,7 @@
 	<!-- SIDEBAR -->
 	<div class="psdb-st-sidebar">
 	<input class="psdb-st-sidebar-search" type="text" placeholder="Funktion suchen…" oninput="psstSearch(this.value)">
-																												<div class="psdb-st-nav-group" id="nav-alwayson">
+																														<div class="psdb-st-nav-group" id="nav-alwayson">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-alwayson-list')">
 	<span>🔄 AlwaysOn</span><span class="psdb-st-nav-count">24</span>
 	</div>
@@ -178,12 +178,13 @@
 
 	<div class="psdb-st-nav-group" id="nav-distributed-ag">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-distributed-ag-list')">
-	<span>🌐 Distributed AG</span><span class="psdb-st-nav-count">7</span>
+	<span>🌐 Distributed AG</span><span class="psdb-st-nav-count">8</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-distributed-ag-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-addsqmdatabasetodistributedag')">Add-sqmDatabaseToDistributedAg</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmdistributedaghealth')">Get-sqmDistributedAgHealth</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-invokesqmdistributedfailover')">Invoke-sqmDistributedFailover</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmdistributedavailabilitygroup')">New-sqmDistributedAvailabilityGroup</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-repairsqmdagendpointaccess')">Repair-sqmDagEndpointAccess</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-showsqmdistributedaggui')">Show-sqmDistributedAgGui</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmdistributedagmigrationprerequisite')">Test-sqmDistributedAgMigrationPrerequisite</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmdistributedagreadiness')">Test-sqmDistributedAgReadiness</span></li></ul>
@@ -402,7 +403,7 @@
 
 	<div class="psdb-st-nav-group" id="nav-tls-&-zertifikate">
 	<div class="psdb-st-nav-cat" onclick="psstToggleCat('nav-tls-&-zertifikate-list')">
-	<span>🔐 TLS & Certificates</span><span class="psdb-st-nav-count">9</span>
+	<span>🔐 TLS & Certificates</span><span class="psdb-st-nav-count">10</span>
 	</div>
 	<ul class="psdb-st-nav-funcs" id="nav-tls-&-zertifikate-list"><li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmcertificatereport')">Get-sqmCertificateReport</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-getsqmtlsstatus')">Get-sqmTlsStatus</span></li>
@@ -412,7 +413,8 @@
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmcertificaterequest')">New-sqmCertificateRequest</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-newsqmsqlcertificate')">New-sqmSqlCertificate</span></li>
 <li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmsqltlscertificate')">Set-sqmSqlTlsCertificate</span></li>
-<li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmssrshttpscertificate')">Set-sqmSsrsHttpsCertificate</span></li></ul>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-setsqmssrshttpscertificate')">Set-sqmSsrsHttpsCertificate</span></li>
+<li><span class="psdb-st-nav-func" onclick="psstJump('f-testsqmencryptionstatus')">Test-sqmEncryptionStatus</span></li></ul>
 	</div>
 
 	<div class="psdb-st-nav-group" id="nav-tsm-/-ibm-spectrum">
@@ -474,7 +476,7 @@
 
 	<!-- CONTENT -->
 	<div class="psdb-st-content" id="psdb-st-content">
-																												<section class="psdb-st-section" id="cat-alwayson">
+																														<section class="psdb-st-section" id="cat-alwayson">
 	<h2 class="psdb-st-section-title">🔄 AlwaysOn</h2>
 
 	<div class="psdb-st-func-card" id="f-addsqmdatabasetoag">
@@ -1146,6 +1148,21 @@ Repair-sqmAlwaysOnDatabases -Force</pre><button class="psdb-st-copy-btn" onclick
         -SecondaryFqdn     &quot;DR-SQL01.domain.local&quot; `
         -ServiceAccount    &quot;DOMAIN\SqlServiceAccount&quot; `
         -SeedingMode       Automatic</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
+	<div class="psdb-st-func-card" id="f-repairsqmdagendpointaccess">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Repair-sqmDagEndpointAccess</span>
+	<span class="psdb-st-badge psdb-st-badge-distributed">Distributed</span>
+	</div>
+	<div class="psdb-st-func-desc">Repairs the endpoint access between two availability groups for a distributed AG: CONNECT permissions, endpoint ports and the auto-seeding right.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 1 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Repair-sqmDagEndpointAccess -SourceInstance SQLA1 -SourceAgName AG01 -TargetInstance SQLB1 -TargetAgName AG02 -DistributedAgName DAG_AG01_AG02 -WhatIf</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Repair-sqmDagEndpointAccess -SourceInstance SQLA1 -SourceAgName AG01 -TargetInstance SQLB1 -TargetAgName AG02 -DistributedAgName DAG_AG01_AG02 -WhatIf</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
 	</div>
 	</div>
 	</div>
@@ -5584,6 +5601,35 @@ Invoke-sqmConfigRollback -SqlInstance &quot;SQL01&quot; `
 	</div>
 	</div>
 
+	<div class="psdb-st-func-card" id="f-testsqmencryptionstatus">
+	<div class="psdb-st-func-header">
+	<span class="psdb-st-func-name">Test-sqmEncryptionStatus</span>
+	<span class="psdb-st-badge psdb-st-badge-konfiguration">TLS</span>
+	</div>
+	<div class="psdb-st-func-desc">Checks how well a SQL Server instance is encrypted (connections, endpoints, data at rest, backups) and returns prioritised recommendations.</div>
+	<div class="psdb-st-examples-toggle" onclick="psstToggleEx(this)">▶ Show 3 examples</div>
+	<div class="psdb-st-examples">
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmEncryptionStatus -SqlInstance SQL01</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmEncryptionStatus -SqlInstance SQL01
+
+    Checks SQL01 and returns a summary object with findings and recommendations.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">Test-sqmEncryptionStatus -SqlInstance SQL01 -AsFindings | Where-Object Status -in &#39;Warning&#39;,&#39;Critical&#39; | Format-List</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    Test-sqmEncryptionStatus -SqlInstance SQL01 -AsFindings | Where-Object Status -in &#39;Warning&#39;,&#39;Critical&#39; | Format-List
+
+    Only the findings that need action, with detail, recommendation and command.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	<div class="psdb-st-example">
+	<div class="psdb-st-example-label">&#39;SQL01&#39;,&#39;SQL02\INST1&#39; | Test-sqmEncryptionStatus -CheckOperatingSystem -Report -NoOpen</div>
+	<div class="psdb-st-pre-wrap"><pre class="psdb-st-code">    &#39;SQL01&#39;,&#39;SQL02\INST1&#39; | Test-sqmEncryptionStatus -CheckOperatingSystem -Report -NoOpen
+
+    Two instances including TLS protocols and certificate of the hosts, with HTML/TXT/CSV report.</pre><button class="psdb-st-copy-btn" onclick="psstCopy(this)">copy</button></div>
+	</div>
+	</div>
+	</div>
+
 	</section>
 
 	<section class="psdb-st-section" id="cat-tsm-/-ibm-spectrum">
@@ -6665,6 +6711,7 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Remove-sqmDatabaseFromAG</td><td>Removes one or more databases from their Always On Availability Group.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Remove-sqmMasterDbCustomObjects</td><td>Drops tables, views, procedures, and functions from the master database that are not on the configured whitelist of expected maintenance tooling.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Repair-sqmAlwaysOnDatabases</td><td>Checks all AlwaysOn databases for problems and repairs them (Remove -> Cleanup -> Add).</td></tr>
+	<tr><td class="psdb-st-ov-fn">Repair-sqmDagEndpointAccess</td><td>Repairs the endpoint access between two availability groups for a distributed AG: CONNECT permissions, endpoint ports and the auto-seeding right.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Repair-sqmDbOwnerRisk</td><td>Removes unexpected db_owner members and replaces them with db_datareader, db_datawriter, and a custom db_execute role granted EXECUTE on all stored procedures.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Repair-sqmServerName</td><td>Corrects the SQL Server registered server name (@@SERVERNAME) after a Windows hostname/FQDN rename, with guard checks for clustering, AlwaysOn AG membership and replication.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Repair-sqmSsasSerializeError</td><td>Fixes the SSAS internal error &quot;pcserialize.cpp, line 1535, function &#39;ASDatabase::Serialize&#39;&quot; that blocks XMLA database deployment.</td></tr>
@@ -6701,6 +6748,7 @@ Get-Command -Module sqmSQLTool | Measure-Object</pre>
 	<tr><td class="psdb-st-ov-fn">Test-sqmDistributedAgMigrationPrerequisite</td><td>Checks all prerequisites for migrating an AlwaysOn AG to a new cluster via Distributed AG.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmDistributedAgReadiness</td><td>Tests Distributed AlwaysOn AG readiness for failover.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmDriverInstalled</td><td>Checks whether a JDBC, ODBC or DB2 driver is installed on the system.</td></tr>
+	<tr><td class="psdb-st-ov-fn">Test-sqmEncryptionStatus</td><td>Checks how well a SQL Server instance is encrypted (connections, endpoints, data at rest, backups) and returns prioritised recommendations.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmLoginGroupAccess</td><td>Diagnoses why a user cannot log in when logins are provisioned as AD groups.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmMaxDop</td><td>Checks whether MAXDOP (Max Degree of Parallelism) is configured correctly.</td></tr>
 	<tr><td class="psdb-st-ov-fn">Test-sqmMaxMemory</td><td>Checks whether SQL Server Max Server Memory is configured correctly.</td></tr>
