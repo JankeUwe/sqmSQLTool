@@ -57,6 +57,8 @@ BeforeAll {
 
     Mock -ModuleName sqmSQLTool Invoke-sqmLogging { }
     Mock -ModuleName sqmSQLTool Invoke-sqmOpenReport { }
+    $script:DefaultOut = Join-Path ([System.IO.Path]::GetTempPath()) ('encdef_{0}' -f [guid]::NewGuid().ToString('N'))
+    Mock -ModuleName sqmSQLTool Get-sqmDefaultOutputPath { $script:DefaultOut } -ParameterFilter { $true }
     Mock -ModuleName sqmSQLTool Invoke-DbaQuery {
         $key = if ($Query -match '/\* enc:(\w+) \*/') { $Matches[1] } else { 'unknown' }
         $value = $global:EncFake[$key]
@@ -78,7 +80,7 @@ Describe 'Test-sqmEncryptionStatus' {
     It 'has the expected parameters' {
         $c = Get-Command Test-sqmEncryptionStatus
         foreach ($p in 'SqlInstance', 'SqlCredential', 'Database', 'ExcludeDatabase', 'BackupDays', 'CertWarnDays', 'IncludeColumnEncryption',
-            'CheckOperatingSystem', 'ComputerName', 'Credential', 'AsFindings', 'Report', 'OutputPath', 'NoOpen', 'EnableException') {
+            'CheckOperatingSystem', 'ComputerName', 'Credential', 'AsFindings', 'OutputPath', 'NoOpen', 'EnableException') {
             $c.Parameters.Keys | Should -Contain $p
         }
     }
@@ -573,21 +575,24 @@ Describe 'Test-sqmEncryptionStatus' {
         }
         AfterAll {
             Remove-Item -LiteralPath $script:Tmp -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $script:DefaultOut -Recurse -Force -ErrorAction SilentlyContinue
         }
 
-        It 'writes nothing without -Report' {
-            Test-sqmEncryptionStatus -SqlInstance SQL01 -OutputPath $script:Tmp | Out-Null
-            Test-Path $script:Tmp | Should -BeFalse
+        It 'writes the report by default, into the default output folder' {
+            Test-sqmEncryptionStatus -SqlInstance SQL01 | Out-Null
+            $dir = Join-Path $script:DefaultOut 'EncryptionStatus'
+            @(Get-ChildItem $dir -Filter 'EncryptionStatus_*.html').Count | Should -BeGreaterThan 0
+            Should -Invoke -ModuleName sqmSQLTool Invoke-sqmOpenReport -ParameterFilter { -not $NoOpen }
         }
 
         It 'writes nothing with -WhatIf' {
-            Test-sqmEncryptionStatus -SqlInstance SQL01 -OutputPath $script:Tmp -Report -WhatIf | Out-Null
+            Test-sqmEncryptionStatus -SqlInstance SQL01 -OutputPath $script:Tmp -WhatIf | Out-Null
             Test-Path $script:Tmp | Should -BeFalse
         }
 
-        It 'writes HTML, TXT and CSV with -Report and does not open them with -NoOpen' {
+        It 'writes HTML, TXT and CSV and does not open them with -NoOpen' {
             $global:EncFake.instance.ForceEncryption = '0'
-            Test-sqmEncryptionStatus -SqlInstance SQL01 -OutputPath $script:Tmp -Report -NoOpen | Out-Null
+            Test-sqmEncryptionStatus -SqlInstance SQL01 -OutputPath $script:Tmp -NoOpen | Out-Null
             $html = Get-ChildItem $script:Tmp -Filter 'EncryptionStatus_*.html'
             $html.Count | Should -Be 1
             (Get-ChildItem $script:Tmp -Filter 'EncryptionStatus_*.txt').Count | Should -Be 1
@@ -601,7 +606,7 @@ Describe 'Test-sqmEncryptionStatus' {
         It 'HTML-encodes values in the report' {
             $global:EncFake.databases += New-EncDb -Name 'Evil<script>' -Id 7
             $dir = Join-Path $script:Tmp 'enc2'
-            Test-sqmEncryptionStatus -SqlInstance SQL01 -OutputPath $dir -Report -NoOpen | Out-Null
+            Test-sqmEncryptionStatus -SqlInstance SQL01 -OutputPath $dir -NoOpen | Out-Null
             $raw = Get-Content (Get-ChildItem $dir -Filter '*.html').FullName -Raw
             $raw | Should -Not -Match 'Evil<script>'
             $raw | Should -Match 'Evil&lt;script&gt;'

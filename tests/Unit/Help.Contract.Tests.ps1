@@ -29,7 +29,7 @@ BeforeAll {
                         'Get-sqmSpnReport', 'Invoke-sqmSetupReport', 'New-sqmAlwaysOnRepairJob')
         Example     = @('Add-sqmDatabaseToAG', 'Copy-sqmToCentralPath', 'Get-sqmBlockingReport', 'Get-sqmSaLogin',
                         'Get-sqmServerHardwareReport', 'Get-sqmSpnReport', 'Invoke-sqmLogging', 'Invoke-sqmSetupReport',
-                        'New-sqmSetupReport', 'Test-sqmOlaInstallation', 'Write-sqmSetupEvent')
+                        'Test-sqmOlaInstallation', 'Write-sqmSetupEvent')
     }
 }
 

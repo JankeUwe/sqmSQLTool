@@ -5,7 +5,7 @@
 .DESCRIPTION
     Internal, side-effect-free helper for the optional animated setup replay report. Each call writes
     exactly one compact JSON object terminated by a newline, so the file is a JSON-Lines stream that
-    New-sqmSetupReport replays as an animated HTML timeline.
+    can be replayed as an animated HTML timeline.
 
     The whole body is wrapped in try/catch: a logging/serialization failure must NEVER affect the
     installation. When -Path is empty or $null the function is a no-op, so callers can invoke it

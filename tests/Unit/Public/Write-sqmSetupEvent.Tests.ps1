@@ -1,7 +1,7 @@
 ﻿#Requires -Modules Pester
 <#
 .SYNOPSIS
-    Unit Tests fuer Write-sqmSetupEvent und New-sqmSetupReport (animierter Ablauf-Report).
+    Unit Tests fuer Write-sqmSetupEvent.
 #>
 
 BeforeAll {
@@ -48,43 +48,6 @@ Describe 'Write-sqmSetupEvent' {
 
     It 'Schluckt Fehler (ungueltiger Pfad bricht nicht ab)' {
         { Write-sqmSetupEvent -Path 'Z:\nonexistent\deep\path\evt.jsonl' -Phase 'install' -Title 'x' } | Should -Not -Throw
-    }
-}
-
-Describe 'New-sqmSetupReport' {
-
-    It 'Funktion existiert' {
-        Get-Command New-sqmSetupReport | Should -Not -BeNullOrEmpty
-    }
-
-    It 'Gibt $null zurueck wenn die Eventdatei fehlt' {
-        New-sqmSetupReport -EventPath (Join-Path $script:TestDir 'missing.jsonl') | Should -BeNullOrEmpty
-    }
-
-    It 'Erzeugt eine eigenstaendige HTML-Datei aus Events' {
-        $f = Join-Path $script:TestDir 'run.jsonl'
-        Write-sqmSetupEvent -Path $f -Phase 'install' -Step 'install' -State 'start' -Title 'Installation'
-        Write-sqmSetupEvent -Path $f -Phase 'install' -Step 'install' -State 'done' -Title 'Fertig'
-        $out = Join-Path $script:TestDir 'run.html'
-        $res = New-sqmSetupReport -EventPath $f -OutputPath $out -Title 'Test' -Server 'SRV'
-        $res | Should -Be $out
-        Test-Path $out | Should -Be $true
-        $html = Get-Content $out -Raw
-        $html | Should -Match 'JSON\.parse'
-        $html | Should -Match 'Installation'
-        # offline: kein externer Resource-Load
-        $html | Should -Not -Match 'https?://'
-    }
-
-    It 'Filtert kaputte JSON-Zeilen heraus' {
-        $f = Join-Path $script:TestDir 'broken.jsonl'
-        Write-sqmSetupEvent -Path $f -Phase 'install' -Title 'gut'
-        Add-Content -LiteralPath $f -Value '{ kaputt' -Encoding UTF8
-        $out = Join-Path $script:TestDir 'broken.html'
-        New-sqmSetupReport -EventPath $f -OutputPath $out | Out-Null
-        $html = Get-Content $out -Raw
-        $html | Should -Not -Match 'kaputt'
-        ([regex]::Matches($html, '"phase"')).Count | Should -Be 1
     }
 }
 

@@ -76,14 +76,11 @@
 .PARAMETER AsFindings
     Return one object per finding instead of one object per instance.
 
-.PARAMETER Report
-    Write HTML, TXT and CSV reports to -OutputPath.
-
 .PARAMETER OutputPath
-    Report folder. Default: <module output path>\EncryptionStatus.
+    Folder for the HTML, TXT and CSV report, which is always written. Default: <module output path>\EncryptionStatus.
 
 .PARAMETER NoOpen
-    Do not open the HTML report.
+    Do not open the HTML report after it is written.
 
 .PARAMETER EnableException
     Throw on a connection or query error instead of returning a result with Status 'Error'.
@@ -105,9 +102,9 @@
     Only the findings that need action, with detail, recommendation and command.
 
 .EXAMPLE
-    'SQL01','SQL02\INST1' | Test-sqmEncryptionStatus -CheckOperatingSystem -Report -NoOpen
+    'SQL01','SQL02\INST1' | Test-sqmEncryptionStatus -CheckOperatingSystem -NoOpen
 
-    Two instances including TLS protocols and certificate of the hosts, with HTML/TXT/CSV report.
+    Two instances including TLS protocols and certificate of the hosts. The HTML/TXT/CSV report is written to the default folder and not opened.
 
 .NOTES
     Prerequisites : dbatools, Windows PowerShell 5.1 or PowerShell 7.
@@ -156,9 +153,6 @@ function Test-sqmEncryptionStatus
 
 		[Parameter(Mandatory = $false)]
 		[switch]$AsFindings,
-
-		[Parameter(Mandatory = $false)]
-		[switch]$Report,
 
 		[Parameter(Mandatory = $false)]
 		[string]$OutputPath = (Join-Path (Get-sqmDefaultOutputPath) 'EncryptionStatus'),
@@ -1015,7 +1009,7 @@ SELECT
 
 	end
 	{
-		if ($Report -and $instanceResults.Count -gt 0)
+		if ($instanceResults.Count -gt 0)
 		{
 			$instanceList = $SqlInstance -join ', '
 			if ($PSCmdlet.ShouldProcess($instanceList, "Write encryption report to $OutputPath"))

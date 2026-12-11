@@ -1,5 +1,15 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.260.0] - 2026-12-11
+
+### Geaendert: Test-sqmEncryptionStatus schreibt den HTML-Report standardmaessig
+
+Wie die uebrigen Report-Funktionen schreibt `Test-sqmEncryptionStatus` jetzt bei jedem Lauf HTML, TXT und CSV in den eigenen Unterordner (`<config>\EncryptionStatus`) und oeffnet den HTML-Report; `-NoOpen` unterdrueckt das Oeffnen. Der Schalter `-Report` entfaellt, `-OutputPath` und `-WhatIf` bleiben.
+
+### Entfernt: New-sqmSetupReport
+
+Die Funktion `New-sqmSetupReport` (animierter HTML-Replay eines Setup-Event-Streams) ist veraltet und wurde samt Tests und Dokumentation entfernt. `Write-sqmSetupEvent` bleibt unveraendert.
+
 ## [1.9.259.0] - 2026-12-11
 
 ### Neu: Test-sqmEncryptionStatus prueft die Verschluesselung einer Instanz und gibt Empfehlungen aus

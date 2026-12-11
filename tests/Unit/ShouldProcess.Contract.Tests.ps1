@@ -23,7 +23,7 @@ AfterAll {
 Describe 'ShouldProcess contract' {
     It 'state-changing verbs declare SupportsShouldProcess (except documented ones)' {
         # Aendern keinen Systemzustand: erzeugen nur ein Passwort bzw. eine Berichtsdatei im Zielordner.
-        $allowList = @('New-sqmRandomSaPassword', 'New-sqmSetupReport')
+        $allowList = @('New-sqmRandomSaPassword')
         $stateVerbs = 'Set', 'Remove', 'New', 'Add', 'Stop', 'Start', 'Restore', 'Move', 'Install',
                       'Uninstall', 'Enable', 'Disable', 'Grant', 'Revoke', 'Sync', 'Update'
         $missing = foreach ($file in Get-ChildItem $script:publicDir -Filter '*.ps1') {

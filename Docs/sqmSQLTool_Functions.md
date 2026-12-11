@@ -431,32 +431,13 @@ Analyzes which database objects (procedures, functions, views, triggers, SQL Age
 ```powershell
     Get-sqmLinkedServerUsage -SqlInstance "SQL01" -LinkedServer "PROD_SRV"
 
-### New-sqmSetupReport
-
-Builds a self-contained animated HTML replay from a setup event JSON-Lines file.
-
-    Internal helper for the optional setup progress report. Reads the JSON-Lines stream produced by
-    Write-sqmSetupEvent and writes ONE standalone .html file that animates the timeline: a phase
-    pipeline, per-step visualizations (running-arrow copy, disk format, gears, node restart, AG
-    replication, listener) and play/pause/scrub controls.
-
-    The output is fully offline (no CDN, no external resources) so it opens by double-click or from a
-    share. Returns the path of the written HTML file, or $null when no usable events were found.
-
-**Parameters:**
-
-- **-EventPath** - Path to the JSON-Lines event file written by Write-sqmSetupEvent.
-- **-OutputPath** - Path of the HTML file to write. Default: the event file with extension .html.
-- **-Title** - Report title. Default: 'SQL Server Setup'.
-- **-Server** - Server/instance label shown in the header. Default: $env:COMPUTERNAME.
-
 ### Write-sqmSetupEvent
 
 Appends a single structured setup event as one JSON line (JSON-Lines) to a file.
 
     Internal, side-effect-free helper for the optional animated setup replay report. Each call writes
     exactly one compact JSON object terminated by a newline, so the file is a JSON-Lines stream that
-    New-sqmSetupReport replays as an animated HTML timeline.
+    can be replayed as an animated HTML timeline.
 
     The whole body is wrapped in try/catch: a logging/serialization failure must NEVER affect the
     installation. When -Path is empty or $null the function is a no-op, so callers can invoke it

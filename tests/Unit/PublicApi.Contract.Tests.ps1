@@ -31,7 +31,7 @@ Describe 'Public API contract (downstream consumers)' {
         'Get-sqmSQLInstanceCheck', 'Install-sqmOlaMaintenanceSolution', 'New-sqmOlaMaintenanceJobs',
         'New-sqmOlaSysDbBackupJob', 'New-sqmOlaUsrDbBackupJob', 'Invoke-sqmSplunkConfiguration',
         'Enable-sqmMonitoringAccess', 'Set-sqmTcpPort', 'Invoke-sqmSaObfuscation',
-        'Invoke-sqmSetupReport', 'New-sqmSetupReport', 'Write-sqmSetupEvent',
+        'Invoke-sqmSetupReport', 'Write-sqmSetupEvent',
         'Invoke-sqmAlwaysOnSetup', 'Install-sqmSsrsReportServer', 'Set-sqmSsrsConfiguration',
         'Install-sqmJdbcDriver', 'Install-sqmOdbcDriver', 'Install-sqmDb2Driver',
         'Test-sqmDriverInstalled', 'Uninstall-sqmJdbcDriver', 'Uninstall-sqmOdbcDriver',

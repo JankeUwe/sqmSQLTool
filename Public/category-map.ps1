@@ -144,7 +144,6 @@ $categoryMap = @{
     'New-sqmOlaUsrDbBackupJob'            = 'Backup & Recovery'
     'New-sqmPreferredPrimaryJob'          = 'SQL Agent & Proxy Jobs'
     'New-sqmRandomSaPassword'             = 'Login & User Security'
-    'New-sqmSetupReport'                  = 'Reporting & Analysis'
     'New-sqmSqlCertificate'               = 'Certificates & TLS Security'
     'Remove-sqmAdOrphanLogin'             = 'Login & User Security'
     'Remove-sqmDatabaseFromAG'            = 'Always On & Availability Groups'
