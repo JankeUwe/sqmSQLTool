@@ -22,6 +22,7 @@
       - Transparent Data Encryption (TDE) coverage of user databases, key algorithm and progress
       - TDE certificate: private key backup recorded in SQL Server, expiry
       - Backup encryption of the recent backup history (msdb), TDE databases count as protected
+        (msdb cannot show a backup taken before TDE was enabled, so such a backup is not recognised)
 
     Data level
       - With -IncludeColumnEncryption: Always Encrypted columns and keys, user-created symmetric keys
@@ -879,8 +880,13 @@ SELECT
 				{
 					$bkRows = @(Invoke-DbaQuery @connParams -Query $queryBackups -SqlParameter @{ Days = $BackupDays } -As PSObject -EnableException)
 					$tdeNames = @($encDbs | ForEach-Object { _EncText $_.DatabaseName })
+					$tdeBackupNote = ''
 					if ($Database) { $bkRows = @($bkRows | Where-Object { $Database -contains (_EncText $_.DatabaseName) }) }
 					if ($ExcludeDatabase) { $bkRows = @($bkRows | Where-Object { $ExcludeDatabase -notcontains (_EncText $_.DatabaseName) }) }
+					if (@($bkRows | Where-Object { $tdeNames -contains (_EncText $_.DatabaseName) }).Count -gt 0)
+					{
+						$tdeBackupNote = ' msdb does not show whether a backup was taken before TDE was enabled; such a backup is not encrypted.'
+					}
 					if ($bkRows.Count -eq 0)
 					{
 						$findings.Add((_EncFinding -Instance $instance -Category 'AtRest' -Check 'Backup encryption' -Status 'Info' `
@@ -893,14 +899,14 @@ SELECT
 						if ($gaps.Count -gt 0)
 						{
 							$findings.Add((_EncFinding -Instance $instance -Category 'AtRest' -Check 'Backup encryption' -Status 'Warning' `
-									-Detail "$($gaps.Count) of $($bkRows.Count) databases have unencrypted backups in the last $BackupDays days (unencrypted/total): $(_EncNameList -Names $gapNames). TDE databases count as protected." `
+									-Detail "$($gaps.Count) of $($bkRows.Count) databases have unencrypted backups in the last $BackupDays days (unencrypted/total): $(_EncNameList -Names $gapNames). TDE databases count as protected.$tdeBackupNote" `
 									-Recommendation 'Encrypt the backups (AES_256 with a certificate or asymmetric key) and back up that certificate separately. With Ola Hallengren use @Encrypt = ''Y'', @EncryptionAlgorithm = ''AES_256'', @ServerCertificate. Backups of external agents are not visible here.' `
 									-Fix "BACKUP DATABASE [<database>] TO DISK = N'<path>' WITH COMPRESSION, ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = [<backup certificate>]);"))
 						}
 						else
 						{
 							$findings.Add((_EncFinding -Instance $instance -Category 'AtRest' -Check 'Backup encryption' -Status 'OK' `
-									-Detail "All backups of $($bkRows.Count) databases in the last $BackupDays days are encrypted or belong to TDE databases."))
+									-Detail "All backups of $($bkRows.Count) databases in the last $BackupDays days are encrypted or belong to TDE databases.$tdeBackupNote"))
 						}
 					}
 				}
