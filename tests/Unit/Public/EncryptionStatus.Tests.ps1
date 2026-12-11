@@ -150,6 +150,7 @@ Describe 'Test-sqmEncryptionStatus' {
 
         It 'says why Force Encryption is unreadable on Windows without permission' {
             $global:EncFake.instance.ForceEncryption = [DBNull]::Value
+            $global:EncFake.instance.HasViewServerState = 0
             $r = Test-sqmEncryptionStatus -SqlInstance SQL01
             (Get-EncFinding $r 'Force Encryption').Detail | Should -Match 'VIEW SERVER STATE'
         }
@@ -183,6 +184,21 @@ Describe 'Test-sqmEncryptionStatus' {
             $f = Get-EncFinding (Test-sqmEncryptionStatus -SqlInstance SQL01) 'Authentication scheme'
             $f.Status | Should -Be 'Info'
             $f.Fix | Should -Be 'Get-sqmSpnReport'
+        }
+
+        It 'does not blame the permission when the registry value is simply not set' {
+            $global:EncFake.instance.ForceEncryption = $null
+            $global:EncFake.instance.RegistryRows = 0
+            $f = Get-EncFinding (Test-sqmEncryptionStatus -SqlInstance SQL01) 'Force Encryption'
+            $f.Status | Should -Be 'Info'
+            $f.Detail | Should -Match 'No ForceEncryption value is set'
+            $f.Detail | Should -Not -Match 'VIEW SERVER STATE'
+        }
+
+        It 'falls back to xp_instance_regread when the DMV has no row' {
+            $global:EncFake.instance.ForceEncryption = $null
+            $global:EncFake['regread'] = [PSCustomObject]@{ ForceEncryption = '1' }
+            (Get-EncFinding (Test-sqmEncryptionStatus -SqlInstance SQL01) 'Force Encryption').Status | Should -Be 'OK'
         }
 
         It 'warns about missing VIEW SERVER STATE and does not read the connections' {

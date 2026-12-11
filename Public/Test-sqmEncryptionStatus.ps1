@@ -249,8 +249,18 @@ SELECT
       WHERE registry_key LIKE N'%SuperSocketNetLib' AND value_name = N'Certificate') AS Certificate,
     (SELECT COUNT(*) FROM sys.dm_server_registry
       WHERE registry_key LIKE N'%SuperSocketNetLib' AND value_name = N'ForceEncryption') AS RegistryRows,
-    ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE'),
-           HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE')) AS HasViewServerState
+    CASE WHEN IS_SRVROLEMEMBER(N'sysadmin') = 1 THEN 1
+         ELSE ISNULL(HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE'),
+                     HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE')) END AS HasViewServerState
+'@
+
+		$queryRegRead = @'
+/* enc:regread */
+CREATE TABLE #enc_reg (value nvarchar(128), data nvarchar(256));
+INSERT #enc_reg EXEC master.sys.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+    N'Software\Microsoft\MSSQLServer\MSSQLServer\SuperSocketNetLib', N'ForceEncryption';
+SELECT TOP (1) CAST(data AS nvarchar(256)) AS ForceEncryption FROM #enc_reg;
+DROP TABLE #enc_reg;
 '@
 
 		$queryHost = @'
@@ -452,6 +462,21 @@ SELECT
 				$thumb = (_EncText $inst.Certificate).Replace(' ', '').ToUpper()
 				$forceEnc = if ($fe -ne '') { $fe -eq '1' } else { $null }
 				$forceStrict = if ($strictText -ne '') { $strictText -eq '1' } else { $null }
+				$forceEncViaRegRead = $false
+				if ($null -eq $forceEnc -and $hostPlatform -eq 'Windows')
+				{
+					# sys.dm_server_registry returned no row: ask the registry directly before giving up
+					try
+					{
+						$rr = @(Invoke-DbaQuery @connParams -Query $queryRegRead -As PSObject -EnableException) | Select-Object -First 1
+						if ($rr -and (_EncText $rr.ForceEncryption) -ne '')
+						{
+							$forceEnc = (_EncText $rr.ForceEncryption) -eq '1'
+							$forceEncViaRegRead = $true
+						}
+					}
+					catch { Write-Verbose "xp_instance_regread fallback failed: $($_.Exception.Message)" }
+				}
 				$instRef = "'$instance'"
 
 				if (-not $permOk)
@@ -472,8 +497,8 @@ SELECT
 				elseif ($null -eq $forceEnc)
 				{
 					$findings.Add((_EncFinding -Instance $instance -Category 'Transit' -Check 'Force Encryption' -Status 'Info' `
-							-Detail 'ForceEncryption is not readable (sys.dm_server_registry returned no row, usually a missing VIEW SERVER STATE permission).' `
-							-Recommendation 'Run the check with a login that has VIEW SERVER STATE.'))
+							-Detail $(if ($permOk) { 'No ForceEncryption value is set in the registry (neither sys.dm_server_registry nor xp_instance_regread returned one). SQL Server then uses its default, which is off, so the client decides whether a connection is encrypted.' } else { 'ForceEncryption is not readable (sys.dm_server_registry returned no row, the login lacks VIEW SERVER STATE).' }) `
+							-Recommendation $(if ($permOk) { 'Bind a certificate from a trusted CA and enable Force Encryption once the clients are known (see Unencrypted remote connections). Setting it writes the value to the registry.' } else { 'Run the check with a login that has VIEW SERVER STATE.' })))
 				}
 				elseif ($forceEnc)
 				{

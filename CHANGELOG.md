@@ -1,5 +1,11 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.261.0] - 2026-12-11
+
+### Fehler behoben: Test-sqmEncryptionStatus gab bei fehlendem ForceEncryption-Wert die falsche Ursache an
+
+Lieferte `sys.dm_server_registry` keine Zeile fuer `ForceEncryption`, meldete der Befund "Force Encryption" pauschal ein fehlendes VIEW SERVER STATE, auch fuer einen sysadmin. Jetzt liest die Funktion den Wert unter Windows zusaetzlich mit `xp_instance_regread`. Ist er auch dort nicht gesetzt, sagt der Befund das (SQL Server nutzt dann den Standard "aus"); die Berechtigung wird nur noch genannt, wenn sie wirklich fehlt. Ausserdem gilt ein sysadmin in der Rechtepruefung immer als berechtigt. Nicht live geprueft: die Instanz, bei der der Wert fehlte, steht im Lab nicht zur Verfuegung; getestet per Mock.
+
 ## [1.9.260.0] - 2026-12-11
 
 ### Geaendert: Test-sqmEncryptionStatus schreibt den HTML-Report standardmaessig
