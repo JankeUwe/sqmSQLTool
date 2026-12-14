@@ -1,5 +1,17 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.263.0] - 2026-12-14
+
+### Fehler behoben: Service-Broker-Endpoint gehoerte dem Ausfuehrenden
+
+`Enable-sqmServiceBroker` und `Invoke-sqmServiceBrokerAlwaysOn` legten `SSBEndpoint` ohne `AUTHORIZATION` an, Eigentuemer war damit das ausfuehrende Konto (bei Zugriff ueber eine Windows-Gruppe mit eigenem Login). Derselbe Fehlertyp wie bei `Install-sqmDiscoveryRole` in 1.9.262.0.
+
+- Neue Endpoints gehoeren `sa` (ueber die SID 0x01, auch wenn `sa` umbenannt ist).
+- Ein vorhandener `SSBEndpoint` mit anderem Owner wird beim naechsten Lauf auf `sa` umgesetzt. SQL Server loescht dabei alle Berechtigungen auf dem Endpoint; `GRANT` und `DENY` werden in derselben Transaktion wieder gesetzt. Der alte Owner steht im Log und bei `Enable-sqmServiceBroker` in `PreviousEndpointOwner`, sein Login wird nicht geloescht.
+- `New-sqmAvailabilityGroup`: Endpoint-Owner ist weiterhin das Dienstkonto, wenn es schon sysadmin ist, sonst `sa` ueber die SID. Die Ausweichloesung "erstes sysadmin-Login" entfaellt, das konnte das Konto des Ausfuehrenden sein. Vorhandene Mirroring-Endpoints werden nicht geaendert.
+
+Live geprueft gegen SQL Server 2025 (Linux-Container); der Zugriff ueber eine Windows-Gruppe liess sich dort nicht nachstellen.
+
 ## [1.9.262.0] - 2026-12-14
 
 ### Fehler behoben: Install-sqmDiscoveryRole machte den Ausfuehrenden zum Eigentuemer der Serverrolle

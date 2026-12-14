@@ -7,7 +7,9 @@
     1. Sets database to SINGLE_USER mode with ROLLBACK IMMEDIATE (forces user disconnections)
     2. Enables Service Broker (SET ENABLE_BROKER)
     3. Returns database to MULTI_USER mode
-    4. Creates SSBEndpoint on port 4022 with WINDOWS authentication (if not exists)
+    4. Creates SSBEndpoint on port 4022 with WINDOWS authentication (if not exists). The endpoint is
+       owned by sa (SID 0x01), never by the account running the function. An existing SSBEndpoint with
+       another owner is moved to sa, its permissions are kept (PreviousEndpointOwner in the result).
     5. Grants CONNECT permission to PUBLIC
 
     This function is designed for both single-instance and AlwaysOn configurations.
@@ -95,6 +97,7 @@ function Enable-sqmServiceBroker
 
 			# Log-Datei
 			$timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
+			$previousOwner = $null
 			$cleanServerName = $server.Name -replace '\\', '-'
 			$logFile = Join-Path $OutputPath ("ServiceBrokerEnable_" + $cleanServerName + "_" + $timestamp + ".txt")
 			$logContent = [System.Collections.Generic.List[string]]::new()
@@ -194,16 +197,19 @@ SELECT COUNT(*) as cnt FROM sys.service_broker_endpoints WHERE name = 'SSBEndpoi
 					{
 						$logContent.Add("  Status: OK - SSBEndpoint already exists") | Out-Null
 						Invoke-sqmLogging -Message "  SSBEndpoint existiert bereits" -FunctionName $functionName -Level "INFO"
+
+						# Endpoint from an earlier run may belong to the account that ran it
+						$previousOwner = Set-sqmEndpointSaOwner -Server $server -EndpointName 'SSBEndpoint'
+						if ($previousOwner)
+						{
+							$ownerMsg = "SSBEndpoint was owned by '$previousOwner'; the owner is now sa (permissions kept). The login was not removed."
+							$logContent.Add("  $ownerMsg") | Out-Null
+							Invoke-sqmLogging -Message $ownerMsg -FunctionName $functionName -Level "WARNING"
+						}
 					}
 					else
 					{
-						$createEndpointSql = @"
-CREATE ENDPOINT [SSBEndpoint]
-    STATE = STARTED
-    AS TCP (LISTENER_PORT = 4022, LISTENER_IP = ALL)
-    FOR SERVICE_BROKER (AUTHENTICATION = WINDOWS)
-"@
-						$server.Query($createEndpointSql, "master")
+						$server.Query((Get-sqmSsbEndpointCreateSql), "master")
 						$logContent.Add("  Status: OK - SSBEndpoint created on port 4022") | Out-Null
 						Invoke-sqmLogging -Message "  SSBEndpoint erstellt auf Port 4022" -FunctionName $functionName -Level "INFO"
 					}
@@ -259,6 +265,7 @@ CREATE ENDPOINT [SSBEndpoint]
 					ComputerName         = $server.Name
 					DatabaseName         = $DatabaseName
 					BrokerEnabled        = $brokerEnabled
+					PreviousEndpointOwner = $previousOwner
 					LogPath              = $logFile
 					Timestamp            = $timestamp
 					Status               = if ($brokerEnabled) { "SUCCESS" } else { "PARTIAL" }

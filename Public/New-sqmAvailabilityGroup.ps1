@@ -234,7 +234,8 @@ function New-sqmAvailabilityGroup
 			return ($instance -split '\\')[0]
 		}
 
-		# Find a valid sysadmin login for ENDPOINT AUTHORIZATION (sa may be renamed/disabled)
+		# Endpoint owner: the service account if it is already sysadmin, else sa (by SID 0x01, sa may be
+		# renamed). Never another sysadmin login, that could be the account running the function.
 		function Get-ValidEndpointOwner([string]$instance, [string]$preferred)
 		{
 			if ($preferred -and $preferred -ne 'sa')
@@ -247,21 +248,9 @@ function New-sqmAvailabilityGroup
 				}
 				catch { }
 			}
-			try
-			{
-				$r = Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential `
-					-Query "SELECT name FROM sys.server_principals WHERE name = N'sa' AND is_srvrolemember('sysadmin', name) = 1" -ErrorAction SilentlyContinue
-				if ($r) { return 'sa' }
-			}
-			catch { }
-			try
-			{
-				$r = Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential `
-					-Query "SELECT TOP 1 name FROM sys.server_principals WHERE is_srvrolemember('sysadmin', name) = 1 AND name NOT LIKE '##%' ORDER BY name" -ErrorAction SilentlyContinue
-				if ($r) { return $r.name }
-			}
-			catch { }
-			return 'sa'
+			$r = Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential `
+				-Query "SELECT SUSER_SNAME(0x01) AS name" -EnableException
+			return [string]$r.name
 		}
 
 		# Restart the SQL Server service on the host of $instance and wait until it is query-able again.
@@ -407,7 +396,7 @@ function New-sqmAvailabilityGroup
 						$epOwner = Get-ValidEndpointOwner -instance $inst -preferred $ServiceAccount
 						Invoke-DbaQuery -SqlInstance $inst -SqlCredential $SqlCredential -ErrorAction Stop -Query @"
 CREATE ENDPOINT [$EndpointName]
-    AUTHORIZATION [$epOwner]
+    AUTHORIZATION [$($epOwner -replace '\]', ']]')]
     STATE = STARTED
     AS TCP (LISTENER_PORT = $EndpointPort)
     FOR DATABASE_MIRRORING (ROLE = ALL, ENCRYPTION = REQUIRED ALGORITHM AES);

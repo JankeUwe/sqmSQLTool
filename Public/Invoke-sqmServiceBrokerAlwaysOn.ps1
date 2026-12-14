@@ -322,6 +322,13 @@ ORDER BY ars.role_desc DESC
 						if ($epResult[0].cnt -gt 0)
 						{
 							$logContent.Add("  Endpoint already exists") | Out-Null
+							$previousOwner = Set-sqmEndpointSaOwner -Server $epServer -EndpointName 'SSBEndpoint'
+							if ($previousOwner)
+							{
+								$ownerMsg = "SSBEndpoint on $instance was owned by '$previousOwner'; the owner is now sa (permissions kept). The login was not removed."
+								$logContent.Add("  $ownerMsg") | Out-Null
+								Invoke-sqmLogging -Message $ownerMsg -FunctionName $functionName -Level "WARNING"
+							}
 							$results.Add([PSCustomObject]@{
 								Instance       = $instance
 								Role           = 'N/A'
@@ -334,13 +341,7 @@ ORDER BY ars.role_desc DESC
 						{
 							$logContent.Add("  Creating SSBEndpoint...") | Out-Null
 
-							$createEndpointSql = @"
-CREATE ENDPOINT [SSBEndpoint]
-    STATE = STARTED
-    AS TCP (LISTENER_PORT = 4022, LISTENER_IP = ALL)
-    FOR SERVICE_BROKER (AUTHENTICATION = WINDOWS)
-GRANT CONNECT ON ENDPOINT::[SSBEndpoint] TO [PUBLIC]
-"@
+							$createEndpointSql = (Get-sqmSsbEndpointCreateSql) + "`nGRANT CONNECT ON ENDPOINT::[SSBEndpoint] TO [PUBLIC]"
 
 							$epServer.Query($createEndpointSql, "master")
 							$logContent.Add("  Status: Endpoint created successfully") | Out-Null

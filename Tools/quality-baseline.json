@@ -2,15 +2,15 @@
     "comment":  "Ratsche fuer Tools/Test-QualityGate.ps1. Nur ueber das Skript aendern, siehe CONSTRAINTS.md.",
     "metrics":  {
                     "CustomerTermExceptions":  1,
-                    "PssaWarnings":  844,
-                    "EmptyCatch":  114,
+                    "PssaWarnings":  842,
+                    "EmptyCatch":  111,
                     "SuppressMessage":  0,
                     "WmiCmdlets":  7,
                     "DbaStopWithoutException":  151,
-                    "PublicWithoutTest":  65,
+                    "PublicWithoutTest":  64,
                     "BareShouldThrow":  33,
                     "SkippedTests":  2,
-                    "CoveragePercent":  36.93
+                    "CoveragePercent":  38.41
                 },
     "exceptions":  [
 
