@@ -115,10 +115,12 @@ function Enable-sqmMonitoringAccess
         function _EnsureServerRole
         {
             param ([string]$SqlInstance, [string]$RoleName)
-            $q = "IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE type = 'R' AND name = N'$RoleName')
-                  BEGIN
-                      CREATE SERVER ROLE [$RoleName] AUTHORIZATION [sa];
-                  END"
+            # Owner ist sa, ueber die SID 0x01 ermittelt (sa kann umbenannt sein); ein abweichender Owner wird umgesetzt
+            $q = "DECLARE @sa sysname = SUSER_SNAME(0x01), @sql nvarchar(max) = NULL;
+                  DECLARE @owner int = (SELECT owning_principal_id FROM sys.server_principals WHERE type = 'R' AND name = N'$RoleName');
+                  IF @owner IS NULL SET @sql = N'CREATE SERVER ROLE [$RoleName] AUTHORIZATION ' + QUOTENAME(@sa);
+                  ELSE IF @owner <> 1 SET @sql = N'ALTER AUTHORIZATION ON SERVER ROLE::[$RoleName] TO ' + QUOTENAME(@sa);
+                  IF @sql IS NOT NULL EXEC (@sql);"
             Invoke-DbaQuery -SqlInstance $SqlInstance -SqlCredential $SqlCredential -Database master -Query $q -EnableException:$EnableException
             _Log "[$SqlInstance] Server-Rolle '$RoleName' sichergestellt."
         }

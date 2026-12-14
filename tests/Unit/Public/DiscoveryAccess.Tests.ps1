@@ -134,7 +134,7 @@ Describe 'Install-sqmDiscoveryRole' {
 			Mock Invoke-DbaQuery {
 				$script:queries.Add([string]$Query)
 				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
-				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ RoleExists = $script:fakeRoleExists; LoginExists = $script:fakeLoginExists; IsMember = $script:fakeIsMember } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = $script:fakeRoleExists; LoginExists = $script:fakeLoginExists; IsMember = $script:fakeIsMember } }
 			}
 			$script:fakeRoleExists = 0; $script:fakeLoginExists = 0; $script:fakeIsMember = 0
 		}
@@ -148,12 +148,75 @@ Describe 'Install-sqmDiscoveryRole' {
 			$r.LoginCreated | Should -BeTrue
 			$r.MemberAdded | Should -BeTrue
 			$sql = $script:queries -join "`n"
-			$sql | Should -Match 'CREATE SERVER ROLE \[SNOWDISCO\]'
+			$sql | Should -Match 'CREATE SERVER ROLE \[SNOWDISCO\] AUTHORIZATION \[sa\]'
 			$sql | Should -Match 'GRANT VIEW ANY DEFINITION TO \[SNOWDISCO\]'
 			$sql | Should -Match 'GRANT VIEW ANY DATABASE TO \[SNOWDISCO\]'
 			$sql | Should -Match 'GRANT VIEW SERVER PERFORMANCE STATE TO \[SNOWDISCO\]'
 			$sql | Should -Match 'CREATE LOGIN \[CORP\\svc_snow\] FROM WINDOWS'
 			$sql | Should -Match 'ADD MEMBER \[CORP\\svc_snow\]'
+		}
+	}
+
+	It 'nimmt als Owner das Konto mit SID 0x01, auch wenn sa umbenannt ist' {
+		InModuleScope sqmSQLTool {
+			Mock Invoke-DbaQuery {
+				$script:queries.Add([string]$Query)
+				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'boss'; RoleExists = 0; LoginExists = 0; IsMember = 0 } }
+			}
+			$r = Install-sqmDiscoveryRole -SqlInstance 'SQL01' -Confirm:$false
+			$r.Status | Should -Be 'OK'
+			$sql = $script:queries -join "`n"
+			$sql | Should -Match 'SUSER_SNAME\(0x01\)'
+			$sql | Should -Match 'CREATE SERVER ROLE \[SNOWDISCO\] AUTHORIZATION \[boss\]'
+			# ohne -LoginName wird gar kein Login angelegt
+			$sql | Should -Not -Match 'CREATE LOGIN'
+		}
+	}
+
+	It 'setzt den falschen Owner einer vorhandenen Serverrolle um und meldet das Login, ohne es zu loeschen' {
+		InModuleScope sqmSQLTool {
+			Mock Invoke-DbaQuery {
+				$script:queries.Add([string]$Query)
+				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 1; LoginExists = 1; IsMember = 1; OwnerId = 270; OwnerName = 'CORP\dba' } }
+			}
+			$r = Install-sqmDiscoveryRole -SqlInstance 'SQL01' -LoginName 'CORP\svc_snow' -Confirm:$false
+			$r.Status | Should -Be 'Warnung'
+			$r.RoleOwnerCorrected | Should -BeTrue
+			$r.PreviousRoleOwner | Should -Be 'CORP\dba'
+			($r.Warnings -join ' ') | Should -Match "login 'CORP\\dba' was not removed"
+			$sql = $script:queries -join "`n"
+			$sql | Should -Match 'ALTER AUTHORIZATION ON SERVER ROLE::\[SNOWDISCO\] TO \[sa\]'
+			$sql | Should -Not -Match 'DROP LOGIN|CREATE LOGIN|CREATE SERVER ROLE'
+		}
+	}
+
+	It 'laesst eine Serverrolle von sa unveraendert' {
+		InModuleScope sqmSQLTool {
+			Mock Invoke-DbaQuery {
+				$script:queries.Add([string]$Query)
+				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 1; LoginExists = 1; IsMember = 1; OwnerId = 1; OwnerName = 'sa' } }
+			}
+			$r = Install-sqmDiscoveryRole -SqlInstance 'SQL01' -LoginName 'CORP\svc_snow' -Confirm:$false
+			$r.RoleOwnerCorrected | Should -BeFalse
+			($script:queries -join "`n") | Should -Not -Match 'ALTER AUTHORIZATION ON SERVER ROLE'
+		}
+	}
+
+	It 'setzt den falschen Owner einer Datenbankrolle auf dbo um und meldet die Datenbank' {
+		InModuleScope sqmSQLTool {
+			Mock Invoke-DbaQuery {
+				$script:queries.Add([string]$Query)
+				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 0; LoginExists = 0; IsMember = 0 } }
+				if ($Query -match 'CREATE ROLE' -and $Database -eq 'msdb') { return [PSCustomObject]@{ PreviousOwner = 'CORP\dba' } }
+			}
+			$r = Install-sqmDiscoveryRole -SqlInstance 'SQL01' -Product Qualys -Confirm:$false
+			$r.DatabaseRoleOwnersCorrected | Should -Be @('msdb')
+			$r.Status | Should -Be 'Warnung'
+			($script:queries -join "`n") | Should -Match 'ALTER AUTHORIZATION ON ROLE::\[Qualis_Scan\] TO \[dbo\]'
 		}
 	}
 
@@ -270,7 +333,7 @@ Describe 'Install-sqmDiscoveryRole' {
 			Mock Invoke-DbaQuery {
 				$script:queries.Add([string]$Query)
 				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
-				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ RoleExists = 0; LoginExists = 1; IsMember = 0 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 0; LoginExists = 1; IsMember = 0 } }
 				if ($Query -match 'hadrstate') { return @([PSCustomObject]@{ name = 'master' }, [PSCustomObject]@{ name = 'msdb' }, [PSCustomObject]@{ name = 'Shop' }) }
 			}
 			$r = Install-sqmDiscoveryRole -SqlInstance 'SQL01' -Product SCOM -LoginName 'CORP\svc_scom' -Confirm:$false
@@ -291,7 +354,7 @@ Describe 'Install-sqmDiscoveryRole' {
 			Mock Invoke-DbaQuery {
 				$script:queries.Add([string]$Query)
 				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
-				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ RoleExists = 0; LoginExists = 0; IsMember = 0 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 0; LoginExists = 0; IsMember = 0 } }
 				if ($Query -match 'GRANT SELECT ON dbo.sysproxies ') { throw 'Cannot find the object sysproxies' }
 			}
 			$r = Install-sqmDiscoveryRole -SqlInstance 'SQL01' -Product Qualys -Confirm:$false
@@ -324,7 +387,7 @@ Describe 'Install-sqmDiscoveryRole' {
 			Mock Invoke-DbaQuery {
 				$script:queries.Add([string]$Query)
 				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
-				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ RoleExists = 0; LoginExists = 0; IsMember = 0 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 0; LoginExists = 0; IsMember = 0 } }
 				if ($Query -match 'CREATE SERVER ROLE') { throw 'The transaction ended in the trigger. The batch has been aborted.' }
 			}
 			{ Install-sqmDiscoveryRole -SqlInstance 'SQL01' -Confirm:$false } | Should -Throw -ExpectedMessage '*transaction ended in the trigger*'
@@ -405,7 +468,7 @@ Describe 'Install-sqmDiscoveryRole' {
 				$script:queries.Add([string]$Query)
 				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 15 } }
 				if ($Query -match 'RIGHT\(name') { return [PSCustomObject]@{ name = 'CORP\svc_snow' } }
-				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ RoleExists = 1; LoginExists = 1; IsMember = 0 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 1; LoginExists = 1; IsMember = 0 } }
 			}
 			$r = Install-sqmDiscoveryRole -SqlInstance 'SQL01' -LoginName 'svc_snow' -Confirm:$false
 			$r.LoginName | Should -Be 'CORP\svc_snow'
@@ -696,6 +759,17 @@ Describe 'Test-sqmDiscoveryAccess - Abgleich mit der Standarddefinition' {
 		}
 	}
 
+	It 'meldet eine Standardrolle, die nicht sa gehoert' {
+		InModuleScope sqmSQLTool -Parameters @{ Out = $script:TestDir } {
+			$script:row | Add-Member -NotePropertyName RoleOwnerId -NotePropertyValue 270
+			$script:row | Add-Member -NotePropertyName RoleOwner -NotePropertyValue 'CORP\dba'
+			$r = Test-sqmDiscoveryAccess -SqlInstance 'SQL01' -LoginName 'CORP\svc_snow' -ServerRole 'SNOWDISCO' -OutputPath $Out -NoOpen
+			$r.RoleOwner | Should -Be 'CORP\dba'
+			($r.Findings -join ' ') | Should -Match "owned by 'CORP\\dba' instead of sa"
+			$r.Status | Should -Be 'Warnung'
+		}
+	}
+
 	It 'vergleicht eine andere Rolle (z. B. SQL_Inventory_RO_Basic) nicht gegen die Standarddefinition' {
 		InModuleScope sqmSQLTool -Parameters @{ Out = $script:TestDir } {
 			$script:row.RoleGrants = ''
@@ -774,7 +848,7 @@ Describe 'AlwaysOn: Knoten und Listener werden auf alle Replikate erweitert' {
 				$script:queries.Add([string]$Query)
 				if ($Query -match 'availability_replicas') { return $script:replicaRows }
 				if ($Query -match 'ProductMajorVersion') { return [PSCustomObject]@{ MajorVersion = 16 } }
-				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ RoleExists = 0; LoginExists = 0; IsMember = 0 } }
+				if ($Query -match 'RoleExists') { return [PSCustomObject]@{ SaName = 'sa'; RoleExists = 0; LoginExists = 0; IsMember = 0 } }
 			}
 		}
 	}
@@ -843,6 +917,15 @@ Describe 'AlwaysOn: Knoten und Listener werden auf alle Replikate erweitert' {
 			$r = @(Test-sqmDiscoveryAccess -SqlInstance 'LSN1' -LoginName 'CORP\svc_snow' -OutputPath $Out -NoOpen -ContinueOnError)
 			$r.SqlInstance | Should -Be @('NODE1', 'NODE2')
 		}
+	}
+}
+
+Describe 'Server roles get a neutral owner' {
+	It 'no function creates a server role without AUTHORIZATION or with the fixed name sa' {
+		$files = Get-ChildItem "$PSScriptRoot\..\..\..\Public", "$PSScriptRoot\..\..\..\Private" -Filter *.ps1
+		$bad = @($files | Select-String -Pattern 'CREATE SERVER ROLE [^\r\n]*' |
+				Where-Object { $_.Line -notmatch '^\s*#' -and ($_.Line -notmatch 'AUTHORIZATION' -or $_.Line -match 'AUTHORIZATION \[sa\]') })
+		$bad | ForEach-Object { "$($_.Filename):$($_.LineNumber)" } | Should -BeNullOrEmpty
 	}
 }
 

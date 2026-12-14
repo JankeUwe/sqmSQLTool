@@ -261,6 +261,8 @@ SELECT
     ViewServerState     = CASE WHEN EXISTS (SELECT 1 FROM Perm WHERE permission_name IN ('VIEW SERVER STATE', 'VIEW SERVER PERFORMANCE STATE') AND state_desc = 'DENY') THEN 0
                                WHEN EXISTS (SELECT 1 FROM Perm WHERE permission_name IN ('VIEW SERVER STATE', 'VIEW SERVER PERFORMANCE STATE') AND state_desc LIKE 'GRANT%') THEN 1
                                ELSE 0 END,
+    RoleOwnerId         = (SELECT owning_principal_id FROM sys.server_principals WHERE name = @role AND type = 'R'),
+    RoleOwner           = (SELECT SUSER_NAME(owning_principal_id) FROM sys.server_principals WHERE name = @role AND type = 'R'),
     RoleGrants          = ISNULL(STUFF((SELECT DISTINCT ', ' + sp.permission_name
                                         FROM sys.server_permissions sp
                                         WHERE sp.class = 100 AND sp.state_desc LIKE 'GRANT%'
@@ -305,6 +307,7 @@ SELECT
 				ViewServerState    = $false
 				GrantedPermissions = ''
 				RoleMissingPermissions = @()
+				RoleOwner		   = ''
 				WmiChecked		   = $false
 				WmiOk			   = $null
 				WmiHost			   = ''
@@ -408,6 +411,12 @@ SELECT
 				$row.MeetsRequirement = ($levelRank[$level] -ge $levelRank[$RequiredLevel])
 
 				# --- Befunde ---------------------------------------------------------------
+				# Die Standardrolle gehoert sa (principal_id 1), so legt Install-sqmDiscoveryRole sie an
+				if ($row.RoleExists -and $standardProduct -and $data.RoleOwnerId -and [int]$data.RoleOwnerId -ne 1)
+				{
+					$row.RoleOwner = [string]$data.RoleOwner
+					$findings.Add("Server role '$ServerRole' is owned by '$($row.RoleOwner)' instead of sa. Run Install-sqmDiscoveryRole again to correct the owner.")
+				}
 				if (-not $row.LoginExists)
 				{
 					$findings.Add("Login '$LoginName' existiert nicht. Datenbanken werden nicht erfasst; ein bereits inaktiv gesetztes CI kehrt nicht von selbst zurueck.")

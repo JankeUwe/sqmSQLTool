@@ -43,6 +43,12 @@
     Nothing else is granted: no sysadmin, no db_owner, no db_datareader, no write access.
     The WMI/DCOM side (the part a SQL role cannot cover) is set by Set-sqmDiscoveryWmiAccess.
 
+    Role owners are neutral: the server role is owned by sa (resolved by SID 0x01, so a renamed sa works),
+    the database roles by dbo. The account running the function is never made owner, and no login is
+    created for it. A role left behind by an earlier run with another owner is corrected on the next run
+    (RoleOwnerCorrected, PreviousRoleOwner, DatabaseRoleOwnersCorrected); a login that was created for
+    that owner is reported in Warnings but not removed.
+
     Idempotent: running it again changes nothing that is already in place.
 
 .PARAMETER SqlInstance
@@ -206,6 +212,9 @@ function Install-sqmDiscoveryRole
 				Product             = $Product
 				RoleName            = $RoleName
 				RoleCreated         = $false
+				RoleOwnerCorrected  = $false
+				PreviousRoleOwner   = ''
+				DatabaseRoleOwnersCorrected = @()
 				Granted             = @()
 				DatabasesConfigured = @()
 				LoginName           = $LoginName
@@ -269,6 +278,8 @@ function Install-sqmDiscoveryRole
 					if ($found.Source -ne 'None') { $LoginName = $found.Name; $row.LoginName = $found.Name }
 				}
 
+				$warnings = [System.Collections.Generic.List[string]]::new()
+
 				# Zustand lesen: was gibt es schon?
 				$state = Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential -Database master -As PSObject -EnableException -Query @"
 SELECT
@@ -277,14 +288,34 @@ SELECT
   IsMember    = CASE WHEN EXISTS (SELECT 1 FROM sys.server_role_members m
                                   JOIN sys.server_principals r ON r.principal_id = m.role_principal_id
                                   JOIN sys.server_principals p ON p.principal_id = m.member_principal_id
-                                  WHERE r.name = N'$(_S $RoleName)' AND p.name = N'$(_S $LoginName)') THEN 1 ELSE 0 END
+                                  WHERE r.name = N'$(_S $RoleName)' AND p.name = N'$(_S $LoginName)') THEN 1 ELSE 0 END,
+  SaName      = SUSER_SNAME(0x01),
+  OwnerId     = (SELECT owning_principal_id FROM sys.server_principals WHERE name = N'$(_S $RoleName)' AND type = 'R'),
+  OwnerName   = (SELECT SUSER_NAME(owning_principal_id) FROM sys.server_principals WHERE name = N'$(_S $RoleName)' AND type = 'R')
 "@
+
+				# Der Owner ist immer sa (ueber die SID 0x01 ermittelt, sa kann umbenannt sein). Ohne AUTHORIZATION
+				# wuerde der Ausfuehrende Owner; fuer ein Windows-Konto, das nur ueber eine Gruppe zugreift,
+				# legt SQL Server dabei stillschweigend ein eigenes Login an.
+				$saName = [string]$state.SaName
+				if ([string]::IsNullOrWhiteSpace($saName)) { throw "Could not determine the name of the sa account (SID 0x01)." }
 
 				if ($state.RoleExists -ne 1)
 				{
 					Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential -Database master -EnableException `
-						-Query "CREATE SERVER ROLE $(_Q $RoleName);"
+						-Query "CREATE SERVER ROLE $(_Q $RoleName) AUTHORIZATION $(_Q $saName);"
 					$row.RoleCreated = $true
+				}
+				elseif ($state.OwnerId -and [int]$state.OwnerId -ne 1)
+				{
+					# Rolle aus einem frueheren Lauf mit falschem Owner: umsetzen, das Login nur melden
+					Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential -Database master -EnableException `
+						-Query "ALTER AUTHORIZATION ON SERVER ROLE::$(_Q $RoleName) TO $(_Q $saName);"
+					$row.RoleOwnerCorrected = $true
+					$row.PreviousRoleOwner = [string]$state.OwnerName
+					$ownerMsg = "Server role '$RoleName' was owned by '$($state.OwnerName)'; the owner is now '$saName'. The login '$($state.OwnerName)' was not removed. If an earlier run created it only because of this role, check its memberships, permissions, databases and jobs and drop it manually."
+					$warnings.Add($ownerMsg)
+					Invoke-sqmLogging -Message "[$instance] $ownerMsg" -FunctionName $functionName -Level "WARNING"
 				}
 
 				# GRANT ist idempotent und stellt auch ein spaeter entzogenes Recht wieder her.
@@ -336,11 +367,28 @@ WHERE db.database_id <> 2 AND db.user_access = 0 AND db.state = 0 AND db.is_read
 					foreach ($e in $eligible) { if (-not $targetDbs.Contains([string]$e.name)) { $targetDbs.Add([string]$e.name) } }
 				}
 
-				$warnings = [System.Collections.Generic.List[string]]::new()
+				$dbOwnerFixed = [System.Collections.Generic.List[string]]::new()
 				foreach ($db in $targetDbs)
 				{
-					Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential -Database $db -EnableException `
-						-Query "IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$(_S $RoleName)' AND type = 'R') CREATE ROLE $(_Q $RoleName) AUTHORIZATION [dbo];"
+					# Anlegen mit Owner dbo, eine vorhandene Rolle mit anderem Owner wird umgesetzt (1 = dbo)
+					$dbOwner = Invoke-DbaQuery -SqlInstance $instance -SqlCredential $SqlCredential -Database $db -As PSObject -EnableException -Query @"
+DECLARE @owner int = (SELECT owning_principal_id FROM sys.database_principals WHERE name = N'$(_S $RoleName)' AND type = 'R');
+IF @owner IS NULL
+    CREATE ROLE $(_Q $RoleName) AUTHORIZATION [dbo];
+ELSE IF @owner <> 1
+BEGIN
+    DECLARE @previous sysname = USER_NAME(@owner);
+    ALTER AUTHORIZATION ON ROLE::$(_Q $RoleName) TO [dbo];
+    SELECT PreviousOwner = @previous;
+END
+"@
+					if ($dbOwner -and $dbOwner.PreviousOwner)
+					{
+						$dbOwnerFixed.Add($db)
+						$ownerMsg = "[$db] Database role '$RoleName' was owned by '$($dbOwner.PreviousOwner)'; the owner is now 'dbo'."
+						$warnings.Add($ownerMsg)
+						Invoke-sqmLogging -Message "[$instance] $ownerMsg" -FunctionName $functionName -Level "WARNING"
+					}
 
 					if ($dbGrantMap.ContainsKey($db))
 					{
@@ -453,10 +501,11 @@ WHERE db.database_id <> 2 AND db.user_access = 0 AND db.state = 0 AND db.is_read
 				}
 
 				$row.DatabasesConfigured = @($targetDbs)
+				$row.DatabaseRoleOwnersCorrected = @($dbOwnerFixed)
 				$row.Warnings = @($warnings)
 
 				$row.Status = if ($warnings.Count -gt 0) { 'Warnung' } else { 'OK' }
-				$row.Message = "Rolle '$RoleName' ($Product) bereit (SQL Server $major)." + $(if ($warnings.Count -gt 0) { " $($warnings.Count) Recht(e) konnten nicht vergeben werden, siehe Warnings." } else { '' })
+				$row.Message = "Rolle '$RoleName' ($Product) bereit (SQL Server $major)." + $(if ($warnings.Count -gt 0) { " $($warnings.Count) warning(s), see Warnings." } else { '' })
 				Invoke-sqmLogging -Message "[$instance] $($row.Message) Neu: Rolle=$($row.RoleCreated), Login=$($row.LoginCreated), Mitglied=$($row.MemberAdded), Datenbanken=$($targetDbs.Count)." -FunctionName $functionName -Level "INFO"
 			}
 			catch

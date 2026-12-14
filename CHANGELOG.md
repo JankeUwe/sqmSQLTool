@@ -1,5 +1,18 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.262.0] - 2026-12-14
+
+### Fehler behoben: Install-sqmDiscoveryRole machte den Ausfuehrenden zum Eigentuemer der Serverrolle
+
+Die Serverrolle wurde ohne `AUTHORIZATION` angelegt und gehoerte damit dem Konto, das die Funktion ausfuehrte. Griff dieses Konto nur ueber eine Windows-Gruppe auf den Server zu, legte SQL Server dabei ausserdem ein eigenes Login dafuer an.
+
+- Die Serverrolle gehoert jetzt `sa` (ueber die SID 0x01 ermittelt, auch wenn `sa` umbenannt ist), die Datenbankrollen weiterhin `dbo`.
+- Bereits falsch angelegte Rollen werden beim naechsten Lauf umgesetzt. Neue Ergebnisfelder: `RoleOwnerCorrected`, `PreviousRoleOwner`, `DatabaseRoleOwnersCorrected`; der Status ist dann `Warnung`. Ein fuer den alten Owner angelegtes Login wird gemeldet, aber nicht geloescht.
+- `Test-sqmDiscoveryAccess` meldet eine Standardrolle, die nicht `sa` gehoert (neues Feld `RoleOwner`).
+- `Enable-sqmMonitoringAccess`: die Serverrolle wurde fest mit `AUTHORIZATION [sa]` angelegt, was bei umbenanntem `sa` scheiterte; jetzt ueber die SID, und ein abweichender Owner wird umgesetzt.
+
+Live geprueft gegen SQL Server 2025 (Linux-Container) mit einem SQL-Login als Ausfuehrendem. Das stillschweigend angelegte Windows-Login liess sich dort nicht nachstellen, weil kein Windows-Server zur Verfuegung stand.
+
 ## [1.9.261.0] - 2026-12-11
 
 ### Fehler behoben: Test-sqmEncryptionStatus gab bei fehlendem ForceEncryption-Wert die falsche Ursache an
