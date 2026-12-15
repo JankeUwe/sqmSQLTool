@@ -12,8 +12,9 @@ Diese Funktion macht den Notfallweg ohne Handarbeit:
   1. SQL-Dienst (und dadurch auch der Agent) wird gestoppt.
   2. Ziel-Verzeichnisse werden angelegt, dem Dienstkonto wird Vollzugriff gegeben, eine Schreibprobe
      beweist den Zugriff.
-  3. Die Instanz wird mit "net start ... /f /T3608" gestartet (minimale Konfiguration, nur master
-     wird wiederhergestellt). Die Startparameter in der Registry werden NICHT veraendert, es gibt
+  3. Die Instanz wird mit "net start ... /f /T3608 /m<App>" gestartet (minimale Konfiguration, nur
+     master wird wiederhergestellt; /m laesst NUR diese Funktion verbinden, damit Agent, Monitoring
+     oder SSMS die einzige Verbindung nicht belegen). Die Startparameter in der Registry werden NICHT veraendert, es gibt
      also nichts zurueckzubauen, falls etwas schiefgeht.
   4. Mit GENAU EINER Verbindung (ohne Connection Pool, ohne dbatools, das mehrere Verbindungen
      oeffnet und deshalb im Single-User-Modus scheitert) wird fuer jede tempdb-Datei
@@ -134,7 +135,7 @@ function Repair-sqmTempDbStartup
 			}
 
 			# --- 3. Start mit minimaler Konfiguration, Startparameter bleiben unveraendert ---
-			$netOut = & net.exe start $svcName /f /T3608 2>&1
+			$netOut = & net.exe start $svcName /f /T3608 /msqmSQLToolTempDbRepair 2>&1
 			if ($LASTEXITCODE -ne 0)
 			{
 				throw "Start mit /f /T3608 fehlgeschlagen: $($netOut -join ' ') - Fehlerprotokoll (ERRORLOG) pruefen."
@@ -149,7 +150,7 @@ function Repair-sqmTempDbStartup
 				try { $conn.Open(); break }
 				catch
 				{
-					if ((Get-Date) -ge $deadline) { throw "Instanz nimmt im /f-Modus nach $TimeoutSeconds s keine Verbindung an: $($_.Exception.Message). Haelt ein anderer Prozess (z. B. Agent, Monitoring) die einzige Verbindung?" }
+					if ((Get-Date) -ge $deadline) { throw "Instanz nimmt im /f-Modus nach $TimeoutSeconds s keine Verbindung an: $($_.Exception.Message). Mit /m ist die Verbindung nur fuer diese Funktion frei - Fehlerprotokoll (ERRORLOG) und Dienststatus pruefen." }
 					Start-Sleep -Seconds 2
 				}
 			}

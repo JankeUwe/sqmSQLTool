@@ -1,5 +1,11 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.265.0] - 2026-12-15
+
+### Fehler behoben: Repair-sqmTempDbStartup konnte im /f-Modus nicht verbinden
+
+Im `/f`-Modus gilt Single-User: die eine erlaubte Verbindung belegte ein anderer Prozess (Fehler 18461 "Server is in single user mode"). Der Start erfolgt jetzt zusaetzlich mit `/m"sqmSQLToolTempDbRepair"`, damit nur die Funktion selbst (gleicher Application Name) verbinden darf.
+
 ## [1.9.264.0] - 2026-12-15
 
 ### Neu: Repair-sqmTempDbStartup - Instanz startet nicht, weil das tempdb-Verzeichnis fehlt
