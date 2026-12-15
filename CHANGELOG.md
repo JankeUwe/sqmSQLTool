@@ -1,5 +1,11 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.267.0] - 2026-12-15
+
+### Neu: Invoke-sqmNtfsSetup -IncludeSysadminGroups
+
+Berechtigt zusaetzlich die Windows-Gruppen, die Mitglied der sysadmin-Rolle der Instanz sind (also die bei der Installation angegebenen sysadmin-Gruppen und spaeter hinzugefuegte). Gelesen aus `sys.server_principals` / `sys.server_role_members`; deaktivierte Logins, `NT SERVICE\*`, `NT AUTHORITY\*` und `BUILTIN\*` bleiben aussen vor, Windows-Benutzer und SQL-Logins ebenfalls. Gruppen, die auf dem Rechner nicht aufloesbar sind, werden mit Warnung uebersprungen. Das Verbindungskonto muss die Rollenmitglieder sehen koennen (VIEW ANY DEFINITION oder sysadmin).
+
 ## [1.9.266.0] - 2026-12-15
 
 ### Neu: Invoke-sqmNtfsSetup kann Standardkonten vergeben und unsichere Konten entfernen

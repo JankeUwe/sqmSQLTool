@@ -27,6 +27,7 @@ Reproduces the manual "set NTFS permissions after install" step in an auditable 
      Accounts are matched by SID, independent of the OS language. If a matching entry is only
      inherited from the parent folder, inheritance on that directory is switched off (the
      inherited entries are kept as explicit ones first) and the entry is removed afterwards.
+     -IncludeSysadminGroups    also grants the Windows groups that are members of the sysadmin role.
      Removal runs after the grants. A directory is left untouched if the result would leave no
      Allow entry with Modify/FullControl for Administrators, SYSTEM or a granted account
      (lock-out protection). Drive roots are never switched to non-inheriting.
@@ -62,6 +63,14 @@ Additionally grant BUILTIN\Administrators, NT AUTHORITY\SYSTEM and the NT SERVIC
 instance (NT SERVICE\MSSQLSERVER and NT SERVICE\SQLSERVERAGENT for the default instance,
 NT SERVICE\MSSQL$NAME and NT SERVICE\SQLAgent$NAME for a named one). Accounts that do not resolve on
 this machine are skipped with a warning.
+
+.PARAMETER IncludeSysadminGroups
+Additionally grant the Windows groups that are members of the instance's sysadmin role, i.e. the
+sysadmin groups given at installation (SQLSYSADMINACCOUNTS) and any added later. Read from
+sys.server_principals / sys.server_role_members; disabled logins, NT SERVICE\*, NT AUTHORITY\* and
+BUILTIN\* are left out (the standard accounts are covered by -IncludeStandardAccounts). Windows users
+and SQL logins are not included. Groups that do not resolve on this machine are skipped with a warning.
+The connection login needs VIEW ANY DEFINITION or sysadmin to see the role members.
 
 .PARAMETER RemoveInsecureAccounts
 Remove Everyone (S-1-1-0), BUILTIN\Users (S-1-5-32-545) and CREATOR OWNER (S-1-3-0) from the
@@ -131,6 +140,8 @@ function Invoke-sqmNtfsSetup
 		[switch]$SkipBackup,
 		[Parameter(Mandatory = $false)]
 		[switch]$IncludeStandardAccounts,
+		[Parameter(Mandatory = $false)]
+		[switch]$IncludeSysadminGroups,
 		[Parameter(Mandatory = $false)]
 		[switch]$RemoveInsecureAccounts,
 		[Parameter(Mandatory = $false)]
@@ -272,6 +283,35 @@ function Invoke-sqmNtfsSetup
 					catch { Invoke-sqmLogging -Message "Dienstkonto '$svcAccount' existiert auf diesem Rechner nicht und wird uebersprungen." -FunctionName $functionName -Level "WARNING" }
 				}
 				$accounts = @($accounts) + $standard
+			}
+
+			if ($IncludeSysadminGroups)
+			{
+				$sysadminQuery = @"
+SELECT sp.name
+FROM sys.server_role_members AS rm
+JOIN sys.server_principals AS r ON r.principal_id = rm.role_principal_id AND r.name = N'sysadmin'
+JOIN sys.server_principals AS sp ON sp.principal_id = rm.member_principal_id
+WHERE sp.type = 'G' AND sp.is_disabled = 0
+  AND sp.name NOT LIKE N'NT SERVICE\%' AND sp.name NOT LIKE N'NT AUTHORITY\%' AND sp.name NOT LIKE N'BUILTIN\%'
+"@
+				$sysadminGroups = @(Invoke-DbaQuery @connParams -Database master -Query $sysadminQuery -EnableException | ForEach-Object { $_.name })
+				if (-not $sysadminGroups)
+				{
+					Invoke-sqmLogging -Message "Keine Windows-Gruppe in der sysadmin-Rolle gefunden (oder fehlende Berechtigung, die Rollenmitglieder zu sehen)." -FunctionName $functionName -Level "WARNING"
+				}
+				foreach ($grp in $sysadminGroups)
+				{
+					if (_ToSid $grp)
+					{
+						$accounts = @($accounts) + $grp
+						Invoke-sqmLogging -Message "sysadmin-Gruppe '$grp' wird berechtigt." -FunctionName $functionName -Level "INFO"
+					}
+					else
+					{
+						Invoke-sqmLogging -Message "sysadmin-Gruppe '$grp' laesst sich auf diesem Rechner nicht aufloesen und wird uebersprungen." -FunctionName $functionName -Level "WARNING"
+					}
+				}
 			}
 
 			# Doppelte Konten (gleiche SID, z. B. Dienstkonto = NT SERVICE\MSSQLSERVER) nur einmal vergeben

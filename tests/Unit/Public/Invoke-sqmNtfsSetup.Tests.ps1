@@ -85,6 +85,7 @@ Describe 'Invoke-sqmNtfsSetup' {
             $p.ContainsKey('IncludeStandardAccounts') | Should -BeTrue
             $p.ContainsKey('RemoveInsecureAccounts') | Should -BeTrue
             $p.ContainsKey('RemoveAccount') | Should -BeTrue
+            $p.ContainsKey('IncludeSysadminGroups') | Should -BeTrue
         }
     }
 
@@ -193,6 +194,26 @@ Describe 'Invoke-sqmNtfsSetup' {
             $r = Invoke-sqmNtfsSetup -SqlInstance 'localhost\NOSUCHINST' -Directory $dir -Account 'BUILTIN\Administrators' -IncludeStandardAccounts -SkipBackup -Confirm:$false
             # Administrators (englischer Name) + SYSTEM; das Standardkonto Administrators entfaellt als Duplikat
             @($r.Accounts).Count | Should -Be 2
+        }
+    }
+
+    Context 'sysadmin-Gruppen' {
+        It 'berechtigt aufloesbare Gruppen aus der sysadmin-Rolle und ueberspringt unbekannte' {
+            Mock -ModuleName sqmSQLTool Invoke-DbaQuery {
+                @([PSCustomObject]@{ name = 'BUILTIN\Users' }, [PSCustomObject]@{ name = 'NODOMAIN\GibtEsNicht' })
+            }
+            $dir = New-IsolatedDir 'sysadmin'
+            $r = Invoke-sqmNtfsSetup -SqlInstance 'localhost' -Directory $dir -Account 'S-1-5-32-544' -IncludeSysadminGroups -SkipBackup -Confirm:$false
+            $r.Status | Should -Be 'Granted'
+            @($r.Accounts).Count | Should -Be 2
+            Get-AceSids $dir | Should -Contain $script:Users
+        }
+
+        It 'fragt ohne den Schalter die sysadmin-Rolle nicht ab' {
+            Mock -ModuleName sqmSQLTool Invoke-DbaQuery { }
+            $dir = New-IsolatedDir 'nosysadmin'
+            [void](Invoke-sqmNtfsSetup -Directory $dir -Account 'S-1-5-32-544' -SkipBackup -Confirm:$false)
+            Should -Invoke -ModuleName sqmSQLTool Invoke-DbaQuery -Times 0
         }
     }
 
