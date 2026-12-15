@@ -4883,6 +4883,28 @@ Remove-sqmDatabaseFromAG -Database "SalesDB"
 # Remove all AG databases
 Remove-sqmDatabaseFromAG -All
 
+### Repair-sqmTempDbStartup
+
+Repariert eine Instanz, die nicht startet, weil das tempdb-Verzeichnis fehlt oder nicht beschreibbar ist.
+
+Stoppt den Dienst, legt die Verzeichnisse an, startet mit /f /T3608 (Startparameter bleiben unveraendert),
+    setzt per einer einzigen Verbindung ALTER DATABASE tempdb MODIFY FILE und startet danach normal.
+    Nur lokal, als Administrator.
+
+**Parameters:**
+
+- **-SqlInstance** - Lokale Instanz. Standard: $env:COMPUTERNAME.
+- **-DataPath** - Neues Verzeichnis fuer tempdb-Datendateien. Ohne Angabe bleibt der Pfad.
+- **-LogPath** - Neues Verzeichnis fuer die tempdb-Logdatei.
+- **-TimeoutSeconds** - Wartezeit auf die Verbindung. Standard: 120.
+- **-TicketNumber** - Auftragsnummer fuer das Protokoll.
+
+**Examples:**
+
+```powershell
+Repair-sqmTempDbStartup -DataPath 'D:\MSSQL\TempDB'
+```
+
 ### Repair-sqmAlwaysOnDatabases
 
 Checks all AlwaysOn databases for problems and repairs them (Remove -> Cleanup -> Add).

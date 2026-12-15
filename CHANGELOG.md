@@ -1,5 +1,17 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.264.0] - 2026-12-15
+
+### Neu: Repair-sqmTempDbStartup - Instanz startet nicht, weil das tempdb-Verzeichnis fehlt
+
+Ist der in master hinterlegte tempdb-Pfad (z. B. `I:\daten`) geloescht oder nicht beschreibbar, startet die Instanz normal nicht mehr. Im Single-User-Modus verbindet `Invoke-DbaQuery` nicht, weil dbatools mehrere Verbindungen oeffnet.
+
+- Stoppt den Dienst, legt Zielverzeichnisse an, setzt das Dienstkonto auf Vollzugriff und prueft per Schreibprobe.
+- Startet mit `net start ... /f /T3608`. Die Startparameter in der Registry bleiben unveraendert, es gibt nichts zurueckzubauen.
+- Verbindet mit genau einer SqlClient-Verbindung ohne Pooling und setzt `ALTER DATABASE tempdb MODIFY FILE` je Datei (mit `-DataPath`/`-LogPath` anderer Ort, ohne Angabe nur Verzeichnis neu anlegen).
+- Startet danach normal und liest die Pfade zur Kontrolle zurueck. Der Normalstart wird auch nach einem Fehler versucht.
+- Nur lokal, als Administrator. Nicht gegen eine echte Engine getestet (nur Syntaxpruefung).
+
 ## [1.9.263.0] - 2026-12-14
 
 ### Fehler behoben: Service-Broker-Endpoint gehoerte dem Ausfuehrenden
