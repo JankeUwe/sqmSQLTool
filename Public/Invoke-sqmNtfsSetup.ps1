@@ -28,7 +28,9 @@ Reproduces the manual "set NTFS permissions after install" step in an auditable 
      inherited from the parent folder, inheritance on that directory is switched off (the
      inherited entries are kept as explicit ones first) and the entry is removed afterwards.
      -IncludeSysadminGroups    also grants the Windows groups that are members of the sysadmin role.
-     Removal runs after the grants. A directory is left untouched if the result would leave no
+     Removal runs after the grants.
+  6. Below each directory (unless -SkipSubtree): folders and files with broken inheritance get the
+     granted accounts explicitly, and explicit entries of the accounts to be removed are removed. A directory is left untouched if the result would leave no
      Allow entry with Modify/FullControl for Administrators, SYSTEM or a granted account
      (lock-out protection). Drive roots are never switched to non-inheriting.
 
@@ -65,12 +67,25 @@ NT SERVICE\MSSQL$NAME and NT SERVICE\SQLAgent$NAME for a named one). Accounts th
 this machine are skipped with a warning.
 
 .PARAMETER IncludeSysadminGroups
-Additionally grant the Windows groups that are members of the instance's sysadmin role, i.e. the
+Default: $true (use -IncludeSysadminGroups:$false to switch it off). Additionally grants the Windows groups that are members of the instance's sysadmin role, i.e. the
 sysadmin groups given at installation (SQLSYSADMINACCOUNTS) and any added later. Read from
 sys.server_principals / sys.server_role_members; disabled logins, NT SERVICE\*, NT AUTHORITY\* and
 BUILTIN\* are left out (the standard accounts are covered by -IncludeStandardAccounts). Windows users
 and SQL logins are not included. Groups that do not resolve on this machine are skipped with a warning.
-The connection login needs VIEW ANY DEFINITION or sysadmin to see the role members.
+The connection login needs VIEW ANY DEFINITION or sysadmin to see the role members. If the lookup fails
+(no connection, no permission) a warning is logged and the run continues without these groups.
+
+.PARAMETER SkipSubtree
+Do not look below the directories. By default everything below each directory is examined as well:
+folders and files with broken inheritance (protected DACL) receive the granted accounts explicitly,
+and explicit entries of the accounts to be removed are removed there too. Reparse points
+(junctions, symbolic links, mount points), "System Volume Information" and "$RECYCLE.BIN" are not
+entered. The same lock-out protection applies per item.
+
+.PARAMETER SkipFiles
+Look at sub-folders only and skip the individual files below the directories. Saves time on
+directories with very many files (for example backup folders); files with their own entries for the
+accounts to be removed then stay as they are.
 
 .PARAMETER RemoveInsecureAccounts
 Remove Everyone (S-1-1-0), BUILTIN\Users (S-1-5-32-545) and CREATOR OWNER (S-1-3-0) from the
@@ -141,7 +156,11 @@ function Invoke-sqmNtfsSetup
 		[Parameter(Mandatory = $false)]
 		[switch]$IncludeStandardAccounts,
 		[Parameter(Mandatory = $false)]
-		[switch]$IncludeSysadminGroups,
+		[bool]$IncludeSysadminGroups = $true,
+		[Parameter(Mandatory = $false)]
+		[switch]$SkipSubtree,
+		[Parameter(Mandatory = $false)]
+		[switch]$SkipFiles,
 		[Parameter(Mandatory = $false)]
 		[switch]$RemoveInsecureAccounts,
 		[Parameter(Mandatory = $false)]
@@ -205,18 +224,96 @@ function Invoke-sqmNtfsSetup
 		# unter Umstaenden SeSecurityPrivilege (nicht erhoehte Sitzung). 5.1: Instanzmethode, .NET Core: Extension.
 		function _GetDirAcl
 		{
-			param ([string]$Path)
-			$di = [System.IO.DirectoryInfo]::new($Path)
+			param ([string]$Path, [bool]$IsFile = $false)
 			$ext = 'System.IO.FileSystemAclExtensions' -as [type]
-			if ($ext) { return $ext::GetAccessControl($di, [System.Security.AccessControl.AccessControlSections]::Access) }
-			return $di.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Access)
+			$sections = [System.Security.AccessControl.AccessControlSections]::Access
+			if ($IsFile)
+			{
+				$fi = [System.IO.FileInfo]::new($Path)
+				if ($ext) { return $ext::GetAccessControl($fi, $sections) }
+				return $fi.GetAccessControl($sections)
+			}
+			$di = [System.IO.DirectoryInfo]::new($Path)
+			if ($ext) { return $ext::GetAccessControl($di, $sections) }
+			return $di.GetAccessControl($sections)
 		}
 		function _SetDirAcl
 		{
-			param ([string]$Path, $Acl)
-			$di = [System.IO.DirectoryInfo]::new($Path)
+			param ([string]$Path, $Acl, [bool]$IsFile = $false)
 			$ext = 'System.IO.FileSystemAclExtensions' -as [type]
+			if ($IsFile)
+			{
+				$fi = [System.IO.FileInfo]::new($Path)
+				if ($ext) { $ext::SetAccessControl($fi, $Acl) } else { $fi.SetAccessControl($Acl) }
+				return
+			}
+			$di = [System.IO.DirectoryInfo]::new($Path)
 			if ($ext) { $ext::SetAccessControl($di, $Acl) } else { $di.SetAccessControl($Acl) }
+		}
+
+		# Ordner und Dateien unterhalb von $Root durchsehen und nur aufsammeln, was etwas braucht:
+		#  - Grant:  unterbrochene Vererbung (protected DACL) ohne ausreichenden Allow-Eintrag fuer ein vergebenes Konto
+		#  - Remove: explizite Eintraege der zu entfernenden Konten (geerbte verschwinden mit der Aenderung am Elternordner)
+		# Eigener Stapel statt Get-ChildItem -Recurse: Reparse Points werden nicht betreten, Systemordner uebersprungen,
+		# ein unlesbarer Ordner bricht die Suche nicht ab.
+		function _ScanSubtree
+		{
+			param ([string]$Root, [string[]]$GrantSids, [string[]]$RemoveSids, [int64]$NeedRights, [bool]$WithFiles, $Visited)
+			$sidKind = [System.Security.Principal.SecurityIdentifier]
+			$work = New-Object System.Collections.Generic.List[object]
+			$unreadable = New-Object System.Collections.Generic.List[string]
+			$scanned = 0
+			$reparse = 0
+			$skipNames = @('System Volume Information', '$RECYCLE.BIN')
+			$stack = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
+			$stack.Push([System.IO.DirectoryInfo]::new($Root))
+			while ($stack.Count -gt 0)
+			{
+				$cur = $stack.Pop()
+				[void]$Visited.Add($cur.FullName.TrimEnd('\'))
+				$entries = New-Object System.Collections.Generic.List[object]
+				try { foreach ($d in $cur.GetDirectories()) { $entries.Add([PSCustomObject]@{ Info = $d; IsFile = $false }) } }
+				catch { $unreadable.Add($cur.FullName); continue }
+				if ($WithFiles)
+				{
+					try { foreach ($f in $cur.GetFiles()) { $entries.Add([PSCustomObject]@{ Info = $f; IsFile = $true }) } }
+					catch { $unreadable.Add($cur.FullName) }
+				}
+				foreach ($e in $entries)
+				{
+					$info = $e.Info
+					if ($skipNames -contains $info.Name) { continue }
+					if ($info.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $reparse++; continue }
+					$scanned++
+					if (-not $e.IsFile) { $stack.Push($info) }
+					try { $acl = _GetDirAcl -Path $info.FullName -IsFile $e.IsFile }
+					catch { $unreadable.Add($info.FullName); continue }
+					$rules = @($acl.GetAccessRules($true, $true, $sidKind))
+					$hits = @($rules | Where-Object { -not $_.IsInherited -and ($RemoveSids -contains $_.IdentityReference.Value) } |
+						ForEach-Object { $_.IdentityReference.Value } | Select-Object -Unique)
+					$missing = @()
+					if ($acl.AreAccessRulesProtected)
+					{
+						foreach ($gs in $GrantSids)
+						{
+							$covered = $false
+							foreach ($r in $rules)
+							{
+								if ($r.AccessControlType -ne 'Allow' -or $r.IdentityReference.Value -ne $gs) { continue }
+								if ($r.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+								$raw = [int64]$r.FileSystemRights -band 0xFFFFFFFFL
+								if (($raw -band 0x10000000L) -or (($raw -band $NeedRights) -eq $NeedRights)) { $covered = $true; break }
+							}
+							if (-not $covered) { $missing += $gs }
+						}
+					}
+					if ($hits.Count -gt 0 -or $missing.Count -gt 0)
+					{
+						$work.Add([PSCustomObject]@{ Path = $info.FullName; IsFile = $e.IsFile; Remove = $hits; Grant = $missing })
+					}
+				}
+			}
+			[PSCustomObject]@{ Work = $work; Unreadable = $unreadable; Reparse = $reparse; Scanned = $scanned }
 		}
 
 		Invoke-sqmLogging -Message "Starte $functionName auf Instanz: $SqlInstance (Permission: $Permission)" -FunctionName $functionName -Level "INFO"
@@ -232,6 +329,9 @@ function Invoke-sqmNtfsSetup
 			BackupFile  = $null
 			Granted     = @()
 			Removed     = @()
+			SubtreeScanned = 0
+			SubtreeGranted = 0
+			SubtreeRemoved = 0
 			RemovedAccounts = @()
 			InaccessibleDatabases = @()
 			Status      = 'Unknown'
@@ -295,7 +395,9 @@ JOIN sys.server_principals AS sp ON sp.principal_id = rm.member_principal_id
 WHERE sp.type = 'G' AND sp.is_disabled = 0
   AND sp.name NOT LIKE N'NT SERVICE\%' AND sp.name NOT LIKE N'NT AUTHORITY\%' AND sp.name NOT LIKE N'BUILTIN\%'
 "@
-				$sysadminGroups = @(Invoke-DbaQuery @connParams -Database master -Query $sysadminQuery -EnableException | ForEach-Object { $_.name })
+				$sysadminGroups = @()
+				try { $sysadminGroups = @(Invoke-DbaQuery @connParams -Database master -Query $sysadminQuery -EnableException | ForEach-Object { $_.name }) }
+				catch { Invoke-sqmLogging -Message "sysadmin-Gruppen konnten nicht gelesen werden: $($_.Exception.Message). Weiter ohne diese Gruppen." -FunctionName $functionName -Level "WARNING" }
 				if (-not $sysadminGroups)
 				{
 					Invoke-sqmLogging -Message "Keine Windows-Gruppe in der sysadmin-Rolle gefunden (oder fehlende Berechtigung, die Rollenmitglieder zu sehen)." -FunctionName $functionName -Level "WARNING"
@@ -575,19 +677,106 @@ WHERE sp.type = 'G' AND sp.is_disabled = 0
 			$result.RemovedAccounts = @($removeNames.Values)
 			$result.Removed = $removed
 
+			# --- 6. Unterhalb der Verzeichnisse: Vererbungsbrueche nachziehen, explizite Eintraege bereinigen ---
+			$subScanned = 0
+			$subGranted = 0
+			$subRemoved = 0
+			if (-not $SkipSubtree)
+			{
+				$visited = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+				$needRights = [int64]$rights
+				foreach ($root in @($dirs | Sort-Object { $_.Length }))
+				{
+					if ($visited.Contains($root.TrimEnd('\'))) { continue }
+					Invoke-sqmLogging -Message "Durchsuche '$root' nach Ordnern/Dateien mit unterbrochener Vererbung oder Eintraegen zum Entfernen." -FunctionName $functionName -Level "INFO"
+					$scan = _ScanSubtree -Root $root -GrantSids @($grantSids) -RemoveSids @($removeSids.Keys) -NeedRights $needRights -WithFiles (-not $SkipFiles) -Visited $visited
+					$subScanned += $scan.Scanned
+					if ($scan.Reparse) { Invoke-sqmLogging -Message "  $($scan.Reparse) Reparse Point(s) (Junction/Symlink/Mountpoint) nicht betreten." -FunctionName $functionName -Level "INFO" }
+					if ($scan.Unreadable.Count -gt 0)
+					{
+						$failed += "Unterhalb '$root': $($scan.Unreadable.Count) Element(e) nicht lesbar, z. B. '$($scan.Unreadable[0])'"
+						foreach ($u in $scan.Unreadable) { Invoke-sqmLogging -Message "  nicht lesbar: $u" -FunctionName $functionName -Level "WARNING" }
+					}
+					if ($scan.Work.Count -eq 0) { continue }
+					$nGrant = @($scan.Work | Where-Object { $_.Grant.Count -gt 0 }).Count
+					$nRemove = @($scan.Work | Where-Object { $_.Remove.Count -gt 0 }).Count
+					if (-not $PSCmdlet.ShouldProcess($root, "Unterhalb: $nGrant Element(e) mit unterbrochener Vererbung berechtigen, bei $nRemove Element(en) Eintraege entfernen"))
+					{
+						continue
+					}
+					foreach ($item in $scan.Work)
+					{
+						try
+						{
+							$acl = _GetDirAcl -Path $item.Path -IsFile $item.IsFile
+							$itemInherit = if ($item.IsFile) { [System.Security.AccessControl.InheritanceFlags]::None } else { $inherit }
+							foreach ($gs in $item.Grant)
+							{
+								$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new([System.Security.Principal.SecurityIdentifier]$gs, $rights, $itemInherit, $prop, 'Allow'))
+							}
+							if ($item.Remove.Count -gt 0)
+							{
+								# Aussperrschutz: nur noetig, wenn nicht gleichzeitig ein Konto vergeben wird
+								$itemKeeps = $item.Grant.Count -gt 0
+								if (-not $itemKeeps)
+								{
+									foreach ($rule in @($acl.GetAccessRules($true, $true, $sidType) | Where-Object { $item.Remove -notcontains $_.IdentityReference.Value }))
+									{
+										if ($rule.AccessControlType -ne 'Allow') { continue }
+										if ($guardSids -notcontains $rule.IdentityReference.Value) { continue }
+										if ($rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+										$raw = [int64]$rule.FileSystemRights -band 0xFFFFFFFFL
+										if (($raw -band 0x10000000L) -or (($raw -band $modifyMask) -eq $modifyMask)) { $itemKeeps = $true; break }
+									}
+								}
+								if (-not $itemKeeps)
+								{
+									$failed += "Entfernen auf '$($item.Path)' uebersprungen (Aussperrschutz)"
+									Invoke-sqmLogging -Message "Entfernen auf '$($item.Path)' uebersprungen (Aussperrschutz)." -FunctionName $functionName -Level "ERROR"
+									continue
+								}
+								foreach ($rsid in $item.Remove) { $acl.PurgeAccessRules([System.Security.Principal.SecurityIdentifier]$rsid) }
+							}
+							_SetDirAcl -Path $item.Path -Acl $acl -IsFile $item.IsFile
+
+							$after = @((_GetDirAcl -Path $item.Path -IsFile $item.IsFile).GetAccessRules($true, $true, $sidType))
+							$leftover = @($after | Where-Object { $item.Remove -contains $_.IdentityReference.Value })
+							$notGranted = @($item.Grant | Where-Object { $gsid = $_; -not @($after | Where-Object { $_.IdentityReference.Value -eq $gsid -and $_.AccessControlType -eq 'Allow' }) })
+							if ($leftover.Count -gt 0 -or $notGranted.Count -gt 0)
+							{
+								$failed += "Unterhalb: Aenderung auf '$($item.Path)' nicht nachweisbar (Eintraege noch vorhanden oder Recht fehlt)"
+								continue
+							}
+							if ($item.Grant.Count -gt 0) { $subGranted++ }
+							if ($item.Remove.Count -gt 0) { $subRemoved++ }
+							Invoke-sqmLogging -Message "Unterhalb angepasst: '$($item.Path)' (vergeben: $($item.Grant.Count), entfernt: $($item.Remove.Count))." -FunctionName $functionName -Level "INFO"
+						}
+						catch
+						{
+							$failed += "Unterhalb '$($item.Path)': $($_.Exception.Message)"
+							Invoke-sqmLogging -Message "Fehler unterhalb auf '$($item.Path)': $($_.Exception.Message)" -FunctionName $functionName -Level "ERROR"
+						}
+					}
+				}
+			}
+			$result.SubtreeScanned = $subScanned
+			$result.SubtreeGranted = $subGranted
+			$result.SubtreeRemoved = $subRemoved
+
 			$result.Granted = $granted
 
 			if ($failed.Count -gt 0)
 			{
-				$result.Status = if ($granted.Count -gt 0 -or $removed.Count -gt 0) { 'PartialFailure' } else { 'Failed' }
+				$result.Status = if ($granted.Count -gt 0 -or $removed.Count -gt 0 -or $subGranted -gt 0 -or $subRemoved -gt 0) { 'PartialFailure' } else { 'Failed' }
 				$result.Message = "Fehler bei $($failed.Count) Zuweisung(en): " + ($failed -join ' | ')
 				if ($EnableException) { throw $result.Message }
 			}
-			elseif ($granted.Count -gt 0 -or $removed.Count -gt 0)
+			elseif ($granted.Count -gt 0 -or $removed.Count -gt 0 -or $subGranted -gt 0 -or $subRemoved -gt 0)
 			{
 				$result.Status = 'Granted'
 				$result.Message = "$($granted.Count) Berechtigung(en) erfolgreich vergeben."
 				if ($removed.Count -gt 0) { $result.Message += " $($removed.Count) Eintrag/Eintraege entfernt." }
+				if ($subGranted -gt 0 -or $subRemoved -gt 0) { $result.Message += " Unterhalb: $subGranted Element(e) berechtigt, bei $subRemoved Element(en) Eintraege entfernt ($subScanned durchsucht)." }
 			}
 			else
 			{

@@ -1,5 +1,14 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.268.0] - 2026-12-15
+
+### Neu: Invoke-sqmNtfsSetup wirkt auch unterhalb der Verzeichnisse, sysadmin-Gruppen standardmaessig
+
+- **Unterhalb nachziehen und bereinigen:** Unter jedem Verzeichnis werden Ordner und Dateien durchsucht. Wo die Vererbung unterbrochen ist (protected DACL) und ein vergebenes Konto kein ausreichendes Recht hat, wird es explizit gesetzt. Explizite Eintraege der zu entfernenden Konten (`-RemoveInsecureAccounts`, `-RemoveAccount`) werden auch auf Unterordnern und Dateien entfernt. Der Aussperrschutz gilt je Element, die Aenderung wird je Element nachgelesen. Reparse Points (Junctions, Symlinks, Mountpoints), `System Volume Information` und `$RECYCLE.BIN` werden nicht betreten. Verzeichnisse, die unter einem anderen angegebenen Verzeichnis liegen, werden nur einmal durchsucht. `-WhatIf` zeigt je Verzeichnis die Anzahl der betroffenen Elemente.
+- `-SkipSubtree` schaltet das ab (altes Verhalten), `-SkipFiles` ueberspringt nur die Dateien (spart Zeit bei sehr vielen Dateien, z. B. Backup-Ordner).
+- Ergebnisobjekt: neu `SubtreeScanned`, `SubtreeGranted`, `SubtreeRemoved`. Nicht lesbare Elemente werden als Fehler gemeldet (Status PartialFailure).
+- **`-IncludeSysadminGroups` ist jetzt standardmaessig an** (`$true`). Abschalten mit `-IncludeSysadminGroups:$false`. Der Parameter ist ein `[bool]`, kein Switch mehr: ohne Wert angeben geht nicht. Schlaegt das Lesen der sysadmin-Rolle fehl (keine Verbindung, fehlende Berechtigung), laeuft die Funktion mit Warnung ohne diese Gruppen weiter statt abzubrechen.
+
 ## [1.9.267.0] - 2026-12-15
 
 ### Neu: Invoke-sqmNtfsSetup -IncludeSysadminGroups

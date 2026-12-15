@@ -51,6 +51,30 @@ BeforeAll {
         $dir
     }
 
+    function script:Get-FileAcl
+    {
+        param ([string]$Path)
+        $fi = [System.IO.FileInfo]::new($Path)
+        $ext = 'System.IO.FileSystemAclExtensions' -as [type]
+        if ($ext) { $ext::GetAccessControl($fi, [System.Security.AccessControl.AccessControlSections]::Access) }
+        else { $fi.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Access) }
+    }
+    function script:Add-FileAce
+    {
+        param ([string]$Path, [string]$Sid)
+        $acl = Get-FileAcl $Path
+        $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+            [System.Security.Principal.SecurityIdentifier]$Sid, 'ReadAndExecute', 'None', 'None', 'Allow'))
+        $fi = [System.IO.FileInfo]::new($Path)
+        $ext = 'System.IO.FileSystemAclExtensions' -as [type]
+        if ($ext) { $ext::SetAccessControl($fi, $acl) } else { $fi.SetAccessControl($acl) }
+    }
+    function script:Get-FileSids
+    {
+        param ([string]$Path)
+        @((Get-FileAcl $Path).GetAccessRules($true, $true, $script:SidType) | ForEach-Object { $_.IdentityReference.Value })
+    }
+
     function script:Add-Ace
     {
         param ([string]$Dir, [string]$Sid, [string]$Rights = 'ReadAndExecute', [string]$Inherit = 'ContainerInherit, ObjectInherit', [string]$Prop = 'None')
@@ -77,6 +101,8 @@ Describe 'Invoke-sqmNtfsSetup' {
 
     BeforeEach {
         Mock -ModuleName sqmSQLTool Invoke-sqmLogging { }
+        # IncludeSysadminGroups ist standardmaessig an; ohne Mock wuerde ein echter SQL-Zugriff versucht
+        Mock -ModuleName sqmSQLTool Invoke-DbaQuery { }
     }
 
     Context 'Parameter' {
@@ -86,6 +112,13 @@ Describe 'Invoke-sqmNtfsSetup' {
             $p.ContainsKey('RemoveInsecureAccounts') | Should -BeTrue
             $p.ContainsKey('RemoveAccount') | Should -BeTrue
             $p.ContainsKey('IncludeSysadminGroups') | Should -BeTrue
+            $p.ContainsKey('SkipSubtree') | Should -BeTrue
+            $p.ContainsKey('SkipFiles') | Should -BeTrue
+        }
+
+        It 'IncludeSysadminGroups ist standardmaessig an' {
+            $r = Invoke-sqmNtfsSetup -Directory (New-IsolatedDir 'default-sysadmin') -Account 'S-1-5-32-544' -SkipBackup -Confirm:$false
+            Should -Invoke -ModuleName sqmSQLTool Invoke-DbaQuery -Times 1
         }
     }
 
@@ -203,17 +236,93 @@ Describe 'Invoke-sqmNtfsSetup' {
                 @([PSCustomObject]@{ name = 'BUILTIN\Users' }, [PSCustomObject]@{ name = 'NODOMAIN\GibtEsNicht' })
             }
             $dir = New-IsolatedDir 'sysadmin'
-            $r = Invoke-sqmNtfsSetup -SqlInstance 'localhost' -Directory $dir -Account 'S-1-5-32-544' -IncludeSysadminGroups -SkipBackup -Confirm:$false
+            $r = Invoke-sqmNtfsSetup -SqlInstance 'localhost' -Directory $dir -Account 'S-1-5-32-544' -SkipBackup -Confirm:$false
             $r.Status | Should -Be 'Granted'
             @($r.Accounts).Count | Should -Be 2
             Get-AceSids $dir | Should -Contain $script:Users
         }
 
-        It 'fragt ohne den Schalter die sysadmin-Rolle nicht ab' {
-            Mock -ModuleName sqmSQLTool Invoke-DbaQuery { }
+        It 'laeuft weiter, wenn die sysadmin-Abfrage fehlschlaegt' {
+            Mock -ModuleName sqmSQLTool Invoke-DbaQuery { throw 'keine Verbindung' }
+            $dir = New-IsolatedDir 'sysadmin-fail'
+            $r = Invoke-sqmNtfsSetup -SqlInstance 'localhost' -Directory $dir -Account 'S-1-5-32-544' -SkipBackup -Confirm:$false
+            $r.Status | Should -Be 'Granted'
+            Get-AceSids $dir | Should -Contain $script:Admins
+        }
+
+        It 'fragt mit -IncludeSysadminGroups:$false die sysadmin-Rolle nicht ab' {
             $dir = New-IsolatedDir 'nosysadmin'
-            [void](Invoke-sqmNtfsSetup -Directory $dir -Account 'S-1-5-32-544' -SkipBackup -Confirm:$false)
+            [void](Invoke-sqmNtfsSetup -Directory $dir -Account 'S-1-5-32-544' -IncludeSysadminGroups:$false -SkipBackup -Confirm:$false)
             Should -Invoke -ModuleName sqmSQLTool Invoke-DbaQuery -Times 0
+        }
+    }
+
+    Context 'Unterhalb der Verzeichnisse' {
+        It 'zieht Konten auf Unterordner mit unterbrochener Vererbung nach' {
+            $parent = New-IsolatedDir 'sub-grant'
+            $sub = New-IsolatedDir 'sub-grant\protected'
+            Get-AceSids $sub | Should -Not -Contain $script:Admins
+
+            $r = Invoke-sqmNtfsSetup -Directory $parent -Account 'S-1-5-32-544' -SkipBackup -Confirm:$false
+
+            $r.Status | Should -Be 'Granted'
+            $r.SubtreeGranted | Should -Be 1
+            Get-AceSids $sub | Should -Contain $script:Admins
+        }
+
+        It 'entfernt explizite Eintraege auf Unterordnern und Dateien' {
+            $parent = New-IsolatedDir 'sub-remove'
+            $sub = New-IsolatedDir 'sub-remove\protected'
+            Add-Ace $sub $script:Everyone
+            $file = Join-Path $sub 'data.mdf'
+            'x' | Set-Content -LiteralPath $file
+            Add-FileAce $file $script:Users
+
+            $r = Invoke-sqmNtfsSetup -Directory $parent -Account 'S-1-5-32-544' -RemoveInsecureAccounts -SkipBackup -Confirm:$false
+
+            $r.Status | Should -Be 'Granted'
+            $r.SubtreeRemoved | Should -Be 2
+            Get-AceSids $sub | Should -Not -Contain $script:Everyone
+            Get-FileSids $file | Should -Not -Contain $script:Users
+        }
+
+        It 'laesst Unterordner mit -SkipSubtree unveraendert' {
+            $parent = New-IsolatedDir 'sub-skip'
+            $sub = New-IsolatedDir 'sub-skip\protected'
+            Add-Ace $sub $script:Everyone
+            $r = Invoke-sqmNtfsSetup -Directory $parent -Account 'S-1-5-32-544' -RemoveInsecureAccounts -SkipSubtree -SkipBackup -Confirm:$false
+            $r.SubtreeScanned | Should -Be 0
+            Get-AceSids $sub | Should -Contain $script:Everyone
+            Get-AceSids $sub | Should -Not -Contain $script:Admins
+        }
+
+        It 'laesst Dateien mit -SkipFiles unveraendert, Ordner nicht' {
+            $parent = New-IsolatedDir 'sub-nofiles'
+            $sub = New-IsolatedDir 'sub-nofiles\protected'
+            Add-Ace $sub $script:Everyone
+            $file = Join-Path $sub 'data.mdf'
+            'x' | Set-Content -LiteralPath $file
+            Add-FileAce $file $script:Users
+            [void](Invoke-sqmNtfsSetup -Directory $parent -Account 'S-1-5-32-544' -RemoveInsecureAccounts -SkipFiles -SkipBackup -Confirm:$false)
+            Get-AceSids $sub | Should -Not -Contain $script:Everyone
+            Get-FileSids $file | Should -Contain $script:Users
+        }
+
+        It 'aendert im WhatIf-Lauf unterhalb nichts' {
+            $parent = New-IsolatedDir 'sub-whatif'
+            $sub = New-IsolatedDir 'sub-whatif\protected'
+            Add-Ace $sub $script:Everyone
+            $r = Invoke-sqmNtfsSetup -Directory $parent -Account 'S-1-5-32-544' -RemoveInsecureAccounts -SkipBackup -WhatIf
+            $r.Status | Should -Be 'WhatIfSkipped'
+            Get-AceSids $sub | Should -Contain $script:Everyone
+        }
+
+        It 'durchsucht Unterordner, die auch als eigenes Verzeichnis angegeben sind, nur einmal' {
+            $parent = New-IsolatedDir 'sub-dupe'
+            $sub = New-IsolatedDir 'sub-dupe\protected'
+            $r = Invoke-sqmNtfsSetup -Directory $parent, $sub -Account 'S-1-5-32-544' -SkipBackup -Confirm:$false
+            $r.Status | Should -Be 'Granted'
+            Get-AceSids $sub | Should -Contain $script:Admins
         }
     }
 
