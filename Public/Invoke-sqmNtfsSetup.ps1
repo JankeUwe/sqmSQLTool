@@ -17,6 +17,19 @@ Reproduces the manual "set NTFS permissions after install" step in an auditable 
      -BackupPath, unless -SkipBackup is set. This allows manual rollback.
   4. Grants each service account the requested rights (FullControl by default, inherited to
      sub-folders and files) on each directory.
+  5. Optional hardening (only when requested, otherwise nothing is removed):
+       -IncludeStandardAccounts  also grants Administrators, SYSTEM and the NT SERVICE accounts
+                                 of the instance (MSSQLSERVER / SQLSERVERAGENT, or MSSQL$NAME /
+                                 SQLAgent$NAME for a named instance).
+       -RemoveInsecureAccounts   removes Everyone, BUILTIN\Users and CREATOR OWNER from the
+                                 directories.
+       -RemoveAccount            removes any further accounts or SIDs.
+     Accounts are matched by SID, independent of the OS language. If a matching entry is only
+     inherited from the parent folder, inheritance on that directory is switched off (the
+     inherited entries are kept as explicit ones first) and the entry is removed afterwards.
+     Removal runs after the grants. A directory is left untouched if the result would leave no
+     Allow entry with Modify/FullControl for Administrators, SYSTEM or a granted account
+     (lock-out protection). Drive roots are never switched to non-inheriting.
 
 Filesystem changes are applied locally, so this is intended to run on the SQL Server itself
 (as the SQL Setup tool does). Every change honours -WhatIf / -Confirm.
@@ -44,6 +57,22 @@ Directory for the ACL backup file. Default: the configured OutputPath (Get-sqmCo
 .PARAMETER SkipBackup
 Skip writing the ACL backup file. Not recommended.
 
+.PARAMETER IncludeStandardAccounts
+Additionally grant BUILTIN\Administrators, NT AUTHORITY\SYSTEM and the NT SERVICE accounts of the
+instance (NT SERVICE\MSSQLSERVER and NT SERVICE\SQLSERVERAGENT for the default instance,
+NT SERVICE\MSSQL$NAME and NT SERVICE\SQLAgent$NAME for a named one). Accounts that do not resolve on
+this machine are skipped with a warning.
+
+.PARAMETER RemoveInsecureAccounts
+Remove Everyone (S-1-1-0), BUILTIN\Users (S-1-5-32-545) and CREATOR OWNER (S-1-3-0) from the
+directories. Inherited entries are converted to explicit ones first, then removed (see DESCRIPTION).
+Only entries on the directory itself are changed; files and folders below that carry their own
+explicit entries are not touched.
+
+.PARAMETER RemoveAccount
+Further accounts or SIDs whose entries are removed from the directories, with the same rules as
+-RemoveInsecureAccounts. An account that is also being granted is never removed.
+
 .PARAMETER FailOnIncompleteCoverage
 When auto-discovering directories (-Directory not supplied), abort with Status 'IncompleteCoverage'
 if the connection account cannot see files for one or more databases via sys.master_files (typically
@@ -65,6 +94,15 @@ Shows which accounts would get Modify on which directories, without changing any
 .EXAMPLE
 Invoke-sqmNtfsSetup -Directory 'E:\MSSQL\DATA','F:\MSSQL\LOG' -Account 'NT SERVICE\MSSQLSERVER'
 Sets permissions only on the given directories for the given account.
+
+.EXAMPLE
+Invoke-sqmNtfsSetup -SqlInstance "SQL01" -IncludeStandardAccounts -RemoveInsecureAccounts -WhatIf
+Shows what would be changed on all SQL directories: Administrators, SYSTEM, the NT SERVICE accounts
+and the service accounts get FullControl, Everyone, Users and CREATOR OWNER are removed.
+
+.EXAMPLE
+Invoke-sqmNtfsSetup -SqlInstance "SQL01" -IncludeStandardAccounts -RemoveInsecureAccounts -RemoveAccount 'DOMAIN\Old-Group'
+Same as above, additionally removes one more group.
 
 .NOTES
 Requires the dbatools module and the Invoke-sqmLogging function. Run on the SQL Server host.
@@ -91,6 +129,12 @@ function Invoke-sqmNtfsSetup
 		[string]$BackupPath,
 		[Parameter(Mandatory = $false)]
 		[switch]$SkipBackup,
+		[Parameter(Mandatory = $false)]
+		[switch]$IncludeStandardAccounts,
+		[Parameter(Mandatory = $false)]
+		[switch]$RemoveInsecureAccounts,
+		[Parameter(Mandatory = $false)]
+		[string[]]$RemoveAccount,
 		[Parameter(Mandatory = $false)]
 		[switch]$FailOnIncompleteCoverage,
 		[Parameter(Mandatory = $false)]
@@ -123,6 +167,47 @@ function Invoke-sqmNtfsSetup
 		$connParams = @{ SqlInstance = $SqlInstance }
 		if ($SqlCredential) { $connParams['SqlCredential'] = $SqlCredential }
 
+		# --- Hilfsfunktionen -------------------------------------------------------------
+		# Name oder SID-String zu SecurityIdentifier. Englische Namen der Standardkonten werden auch auf
+		# deutschem/anderssprachigem Windows erkannt (dort heisst "BUILTIN\Administrators" "VORDEFINIERT\Administratoren").
+		function _ToSid
+		{
+			param ([string]$Name)
+			if ([string]::IsNullOrWhiteSpace($Name)) { return $null }
+			if ($Name -match '^S-1-\d+(-\d+)+$') { return [System.Security.Principal.SecurityIdentifier]$Name }
+			try { return ([System.Security.Principal.NTAccount]$Name).Translate([System.Security.Principal.SecurityIdentifier]) }
+			catch { Write-Verbose "'$Name' nicht direkt aufloesbar: $($_.Exception.Message)" }
+			$wellKnown = @{
+				'everyone'                = 'S-1-1-0'
+				'creator owner'           = 'S-1-3-0'
+				'nt authority\system'     = 'S-1-5-18'
+				'nt authority\authenticated users' = 'S-1-5-11'
+				'builtin\administrators'  = 'S-1-5-32-544'
+				'builtin\users'           = 'S-1-5-32-545'
+			}
+			$known = $wellKnown[$Name.Trim().ToLower()]
+			if ($known) { return [System.Security.Principal.SecurityIdentifier]$known }
+			return $null
+		}
+
+		# Nur den DACL-Teil lesen/schreiben: Get-Acl/Set-Acl fassen Owner/Gruppe mit an und brauchen dafuer
+		# unter Umstaenden SeSecurityPrivilege (nicht erhoehte Sitzung). 5.1: Instanzmethode, .NET Core: Extension.
+		function _GetDirAcl
+		{
+			param ([string]$Path)
+			$di = [System.IO.DirectoryInfo]::new($Path)
+			$ext = 'System.IO.FileSystemAclExtensions' -as [type]
+			if ($ext) { return $ext::GetAccessControl($di, [System.Security.AccessControl.AccessControlSections]::Access) }
+			return $di.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Access)
+		}
+		function _SetDirAcl
+		{
+			param ([string]$Path, $Acl)
+			$di = [System.IO.DirectoryInfo]::new($Path)
+			$ext = 'System.IO.FileSystemAclExtensions' -as [type]
+			if ($ext) { $ext::SetAccessControl($di, $Acl) } else { $di.SetAccessControl($Acl) }
+		}
+
 		Invoke-sqmLogging -Message "Starte $functionName auf Instanz: $SqlInstance (Permission: $Permission)" -FunctionName $functionName -Level "INFO"
 	}
 
@@ -135,6 +220,8 @@ function Invoke-sqmNtfsSetup
 			Permission  = $Permission
 			BackupFile  = $null
 			Granted     = @()
+			Removed     = @()
+			RemovedAccounts = @()
 			InaccessibleDatabases = @()
 			Status      = 'Unknown'
 			Message     = $null
@@ -162,6 +249,43 @@ function Invoke-sqmNtfsSetup
 				}
 			}
 			$accounts = @($accounts | Where-Object { $_ })
+
+			if ($IncludeStandardAccounts)
+			{
+				$instShort = if ($SqlInstance -match '\\') { ($SqlInstance -split '\\')[1] } else { 'MSSQLSERVER' }
+				$engineSvc = if ($instShort -ieq 'MSSQLSERVER') { 'MSSQLSERVER' } else { 'MSSQL$' + $instShort.ToUpper() }
+				$agentSvc = if ($instShort -ieq 'MSSQLSERVER') { 'SQLSERVERAGENT' } else { 'SQLAgent$' + $instShort.ToUpper() }
+				$standard = @()
+				foreach ($stdSid in @('S-1-5-32-544', 'S-1-5-18'))
+				{
+					try { $standard += ([System.Security.Principal.SecurityIdentifier]$stdSid).Translate([System.Security.Principal.NTAccount]).Value }
+					catch { Invoke-sqmLogging -Message "Standardkonto $stdSid nicht aufloesbar: $($_.Exception.Message)" -FunctionName $functionName -Level "WARNING" }
+				}
+				foreach ($svcName in @($engineSvc, $agentSvc))
+				{
+					$svcAccount = "NT SERVICE\$svcName"
+					try
+					{
+						if (-not (_ToSid $svcAccount)) { throw 'nicht aufloesbar' }
+						$standard += $svcAccount
+					}
+					catch { Invoke-sqmLogging -Message "Dienstkonto '$svcAccount' existiert auf diesem Rechner nicht und wird uebersprungen." -FunctionName $functionName -Level "WARNING" }
+				}
+				$accounts = @($accounts) + $standard
+			}
+
+			# Doppelte Konten (gleiche SID, z. B. Dienstkonto = NT SERVICE\MSSQLSERVER) nur einmal vergeben
+			$seenSids = @{}
+			$uniqueAccounts = @()
+			foreach ($acctName in $accounts)
+			{
+				$key = "$acctName".ToLower()
+				$keySid = _ToSid $acctName
+					if ($keySid) { $key = $keySid.Value }
+				if (-not $seenSids.ContainsKey($key)) { $seenSids[$key] = $true; $uniqueAccounts += $acctName }
+			}
+			$accounts = @($uniqueAccounts)
+
 			if (-not $accounts)
 			{
 				$errMsg = "Keine SQL-Dienstkonten gefunden fuer '$SqlInstance'. Bitte -Account angeben."
@@ -260,6 +384,7 @@ function Invoke-sqmNtfsSetup
 			$inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
 			$prop = [System.Security.AccessControl.PropagationFlags]::None
 			$granted = @()
+			$removed = @()
 			$failed = @()
 
 			foreach ($dir in $dirs)
@@ -271,10 +396,12 @@ function Invoke-sqmNtfsSetup
 					{
 						try
 						{
-							$rule = New-Object System.Security.AccessControl.FileSystemAccessRule($acct, $rights, $inherit, $prop, 'Allow')
-							$acl = Get-Acl -LiteralPath $dir
+							$acctSid = _ToSid $acct
+							if (-not $acctSid) { throw "Konto '$acct' laesst sich nicht aufloesen" }
+							$rule = [System.Security.AccessControl.FileSystemAccessRule]::new($acctSid, $rights, $inherit, $prop, 'Allow')
+							$acl = _GetDirAcl -Path $dir
 							$acl.AddAccessRule($rule)
-							Set-Acl -LiteralPath $dir -AclObject $acl -ErrorAction Stop
+							_SetDirAcl -Path $dir -Acl $acl
 							$granted += "$acct -> $dir"
 							Invoke-sqmLogging -Message "$Permission fuer '$acct' auf '$dir' vergeben." -FunctionName $functionName -Level "INFO"
 						}
@@ -291,18 +418,136 @@ function Invoke-sqmNtfsSetup
 				}
 			}
 
+			# --- 5. Unerwuenschte Konten entfernen (nur auf Anforderung) ----------------
+			# Abgleich ueber SID (sprachunabhaengig). Laeuft nach dem Vergeben, damit der
+			# Aussperrschutz die gerade vergebenen Rechte sieht.
+			$sidType = [System.Security.Principal.SecurityIdentifier]
+			$removeSids = [ordered]@{}
+			if ($RemoveInsecureAccounts)
+			{
+				foreach ($insecureSid in @('S-1-1-0', 'S-1-5-32-545', 'S-1-3-0')) { $removeSids[$insecureSid] = $null }
+			}
+			foreach ($ra in @($RemoveAccount | Where-Object { $_ }))
+			{
+				try
+				{
+					$raSid = _ToSid $ra
+					if (-not $raSid) { throw 'nicht aufloesbar' }
+					$removeSids[$raSid.Value] = $null
+				}
+				catch
+				{
+					Invoke-sqmLogging -Message "Zu entfernendes Konto '$ra' nicht aufloesbar: $($_.Exception.Message). Als SID angeben (S-1-5-...)." -FunctionName $functionName -Level "WARNING"
+				}
+			}
+
+			# Anzeigenamen und Schutz: ein Konto, das gerade vergeben wird, wird nie entfernt
+			$grantSids = @()
+			foreach ($acctName in $accounts)
+			{
+				$gSid = _ToSid $acctName
+				if ($gSid) { $grantSids += $gSid.Value }
+			}
+			foreach ($conflict in @($removeSids.Keys | Where-Object { $grantSids -contains $_ }))
+			{
+				Invoke-sqmLogging -Message "Konto $conflict soll vergeben und entfernt werden: wird nicht entfernt." -FunctionName $functionName -Level "WARNING"
+				$removeSids.Remove($conflict)
+			}
+			$removeNames = @{}
+			foreach ($rsid in $removeSids.Keys)
+			{
+				$removeNames[$rsid] = $rsid
+				try { $removeNames[$rsid] = ([System.Security.Principal.SecurityIdentifier]$rsid).Translate([System.Security.Principal.NTAccount]).Value } catch { Write-Verbose "Name von $rsid nicht aufloesbar" }
+			}
+			$guardSids = @($grantSids) + @('S-1-5-32-544', 'S-1-5-18')
+			$modifyMask = [int64][System.Security.AccessControl.FileSystemRights]::Modify
+
+			foreach ($dir in $(if ($removeSids.Count -gt 0) { $dirs } else { @() }))
+			{
+				try
+				{
+					$acl = _GetDirAcl -Path $dir
+					$hits = @($acl.GetAccessRules($true, $true, $sidType) | Where-Object { $removeSids.Contains($_.IdentityReference.Value) })
+					if (-not $hits) { continue }
+					$hitNames = @($hits | ForEach-Object { $removeNames[$_.IdentityReference.Value] } | Select-Object -Unique)
+					$hasInherited = @($hits | Where-Object { $_.IsInherited }).Count -gt 0
+					if ($hasInherited -and $dir -match '^[A-Za-z]:$')
+					{
+						$failed += "Entfernen auf '$dir' nicht moeglich (Laufwerkswurzel mit geerbtem Eintrag fuer $($hitNames -join ', '))"
+						continue
+					}
+
+					# Aussperrschutz: bleibt nach dem Entfernen ein Allow-Eintrag mit Modify/FullControl fuer
+					# Administrators, SYSTEM oder ein vergebenes Konto uebrig? (Pruefung vor der ersten Aenderung)
+					$keepsAccess = $false
+					foreach ($rule in @($acl.GetAccessRules($true, $true, $sidType) | Where-Object { -not $removeSids.Contains($_.IdentityReference.Value) }))
+					{
+						if ($rule.AccessControlType -ne 'Allow') { continue }
+						if ($guardSids -notcontains $rule.IdentityReference.Value) { continue }
+						if ($rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+						$raw = [int64]$rule.FileSystemRights -band 0xFFFFFFFFL
+						if (($raw -band 0x10000000L) -or (($raw -band $modifyMask) -eq $modifyMask)) { $keepsAccess = $true; break }
+					}
+					# Im WhatIf-Lauf sind die Rechte noch nicht vergeben; der Schutz wird dann angenommen erfuellt
+					if (-not $keepsAccess -and -not $WhatIfPreference)
+					{
+						$failed += "Entfernen auf '$dir' uebersprungen: danach haette weder Administrators, SYSTEM noch ein vergebenes Konto Modify/FullControl (Aussperrschutz)"
+						Invoke-sqmLogging -Message "Entfernen auf '$dir' uebersprungen (Aussperrschutz)." -FunctionName $functionName -Level "ERROR"
+						continue
+					}
+
+					$how = if ($hasInherited) { ', Vererbung wird abgeschaltet' } else { '' }
+					if ($PSCmdlet.ShouldProcess($dir, "Remove $($hitNames -join ', ')$how"))
+					{
+						if ($hasInherited)
+						{
+							# Erst Vererbung abschalten und die geerbten Eintraege als explizite behalten, speichern,
+							# neu lesen - erst dann sind sie entfernbar (PurgeAccessRules loescht nur explizite).
+							$acl.SetAccessRuleProtection($true, $true)
+							_SetDirAcl -Path $dir -Acl $acl
+							$acl = _GetDirAcl -Path $dir
+						}
+						foreach ($rsid in $removeSids.Keys) { $acl.PurgeAccessRules([System.Security.Principal.SecurityIdentifier]$rsid) }
+						_SetDirAcl -Path $dir -Acl $acl
+						$stillThere = @((_GetDirAcl -Path $dir).GetAccessRules($true, $true, $sidType) |
+							Where-Object { $removeSids.Contains($_.IdentityReference.Value) })
+						if ($stillThere)
+						{
+							$failed += "Entfernen auf '$dir' wirkungslos, noch vorhanden: " + (($stillThere | ForEach-Object { $removeNames[$_.IdentityReference.Value] } | Select-Object -Unique) -join ', ')
+						}
+						else
+						{
+							$removed += "$($hitNames -join ', ') <- $dir"
+							Invoke-sqmLogging -Message "Entfernt von '$dir': $($hitNames -join ', ')$how." -FunctionName $functionName -Level "INFO"
+						}
+					}
+					else
+					{
+						Invoke-sqmLogging -Message "WhatIf: $($hitNames -join ', ') wuerde(n) von '$dir' entfernt$how." -FunctionName $functionName -Level "VERBOSE"
+					}
+				}
+				catch
+				{
+					$failed += "Entfernen auf '$dir' : $($_.Exception.Message)"
+					Invoke-sqmLogging -Message "Fehler beim Entfernen auf '$dir': $($_.Exception.Message)" -FunctionName $functionName -Level "ERROR"
+				}
+			}
+			$result.RemovedAccounts = @($removeNames.Values)
+			$result.Removed = $removed
+
 			$result.Granted = $granted
 
 			if ($failed.Count -gt 0)
 			{
-				$result.Status = if ($granted.Count -gt 0) { 'PartialFailure' } else { 'Failed' }
+				$result.Status = if ($granted.Count -gt 0 -or $removed.Count -gt 0) { 'PartialFailure' } else { 'Failed' }
 				$result.Message = "Fehler bei $($failed.Count) Zuweisung(en): " + ($failed -join ' | ')
 				if ($EnableException) { throw $result.Message }
 			}
-			elseif ($granted.Count -gt 0)
+			elseif ($granted.Count -gt 0 -or $removed.Count -gt 0)
 			{
 				$result.Status = 'Granted'
 				$result.Message = "$($granted.Count) Berechtigung(en) erfolgreich vergeben."
+				if ($removed.Count -gt 0) { $result.Message += " $($removed.Count) Eintrag/Eintraege entfernt." }
 			}
 			else
 			{

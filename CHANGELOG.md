@@ -1,5 +1,24 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.266.0] - 2026-12-15
+
+### Neu: Invoke-sqmNtfsSetup kann Standardkonten vergeben und unsichere Konten entfernen
+
+Bisher hat `Invoke-sqmNtfsSetup` (Alias `Set-sqmSqlDirectoryPermissions`) nur Rechte vergeben. Fuer das Haerten der SQL-Verzeichnisse (Data, Log, TempDB, Backup, automatisch ermittelt) gibt es drei neue Parameter. Ohne sie aendert sich nichts am bisherigen Verhalten.
+
+- `-IncludeStandardAccounts`: vergibt zusaetzlich Administrators, SYSTEM und die NT SERVICE-Konten der Instanz (`MSSQLSERVER` / `SQLSERVERAGENT`, bei benannter Instanz `MSSQL$NAME` / `SQLAgent$NAME`). Nicht aufloesbare Konten werden mit Warnung uebersprungen, gleiche SIDs nur einmal vergeben.
+- `-RemoveInsecureAccounts`: entfernt Everyone, BUILTIN\Users und CREATOR OWNER von den Verzeichnissen. `-RemoveAccount` nimmt weitere Konten oder SIDs.
+- Abgleich ueber SID, unabhaengig von der Sprache des Betriebssystems. Ist ein Eintrag nur vom Elternordner geerbt, wird die Vererbung am Verzeichnis abgeschaltet (geerbte Eintraege bleiben zuerst als explizite erhalten) und der Eintrag danach entfernt. An Laufwerkswurzeln wird nie die Vererbung abgeschaltet.
+- Aussperrschutz: bleibt nach dem Entfernen weder fuer Administrators, SYSTEM noch fuer ein vergebenes Konto ein Allow-Eintrag mit Modify/FullControl uebrig, wird das Verzeichnis nicht angefasst und als Fehler gemeldet. Ein Konto, das gleichzeitig vergeben wird, wird nie entfernt.
+- Der ACL-Backup (SDDL je Verzeichnis) wird wie bisher vor jeder Aenderung geschrieben, `-WhatIf` zeigt Vergeben und Entfernen. Das Ergebnisobjekt hat neu `Removed` und `RemovedAccounts`.
+- Betrifft nur die Verzeichnisse selbst und was darunter erbt. Dateien und Unterordner mit eigenen expliziten Eintraegen fuer die entfernten Konten bleiben unveraendert.
+
+### Fehler behoben: Konten mit englischem Namen auf nicht-englischem Windows
+
+`-Account 'BUILTIN\Administrators'` liess sich auf deutschem Windows nicht aufloesen (dort `VORDEFINIERT\Administratoren`). `-Account` nimmt jetzt auch SIDs, und die englischen Namen der Standardkonten werden ueber ihre SID erkannt.
+
+ACLs werden ueber den DACL-Teil gelesen und geschrieben statt ueber `Get-Acl`/`Set-Acl`. Dadurch braucht das Setzen keine `SeSecurityPrivilege` mehr, die eine nicht erhoehte Sitzung nicht hat.
+
 ## [1.9.265.0] - 2026-12-15
 
 ### Fehler behoben: Repair-sqmTempDbStartup konnte im /f-Modus nicht verbinden
