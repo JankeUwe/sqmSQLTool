@@ -218,3 +218,54 @@ Describe 'New-sqmCertificateRequest' {
 		$r.SubjectAltNames | Should -Contain 'localhost'
 	}
 }
+
+Describe 'New-sqmCertificateRequest -Expired' {
+	BeforeEach {
+		Mock -ModuleName sqmSQLTool Invoke-sqmLogging { }
+		Mock -ModuleName sqmSQLTool Copy-sqmToCentralPath { }
+		Mock -ModuleName sqmSQLTool Write-Host { }
+		Mock -ModuleName sqmSQLTool Start-Process { [PSCustomObject]@{ ExitCode = 1 } }
+		$script:certs = @(
+			[PSCustomObject]@{ name = 'AG_OLD'; subject = 'AG cert SQL01'; expiry_date = (Get-Date).AddDays(-5); KeyProtection = 'ENCRYPTED_BY_MASTER_KEY'; IsDue = 1 }
+			[PSCustomObject]@{ name = 'PARTNER'; subject = 'CN=SQL02'; expiry_date = (Get-Date).AddDays(-5); KeyProtection = 'NO_PRIVATE_KEY'; IsDue = 1 }
+			[PSCustomObject]@{ name = 'TLS_OLD'; subject = 'CN=sql01'; expiry_date = (Get-Date).AddDays(-5); KeyProtection = 'ENCRYPTED_BY_MASTER_KEY'; IsDue = 1 }
+			[PSCustomObject]@{ name = 'TLS_NEW'; subject = 'CN=sql01'; expiry_date = (Get-Date).AddYears(2); KeyProtection = 'ENCRYPTED_BY_MASTER_KEY'; IsDue = 0 }
+		)
+		Mock -ModuleName sqmSQLTool Invoke-DbaQuery { }
+		Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'AS IsDue' } { $script:certs }
+		Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'c\.issuer_name' } {
+			[PSCustomObject]@{ name = 'AG_OLD'; subject = 'AG cert SQL01'; issuer_name = 'AG cert SQL01'; expiry_date = (Get-Date).AddDays(-5) }
+		}
+	}
+
+	It 'Nur abgelaufene mit Private Key und ohne gueltigen Nachfolger, Freitext-Subject als CN' {
+		$r = @(New-sqmCertificateRequest -SqlInstance 'localhost' -Expired -OutputPath $TestDrive -Confirm:$false -WarningAction SilentlyContinue)
+		$r.Count | Should -Be 1
+		$r[0].ExistingCertName | Should -Be 'AG_OLD'
+		$r[0].Subject | Should -Be 'CN=AG cert SQL01'
+		$r[0].SubjectAltNames | Should -Not -Contain 'AG cert SQL01'
+		$r[0].SubjectAltNames | Should -Contain 'localhost'
+	}
+
+	It 'Von SQL Server in Anfuehrungszeichen gespeicherter DN wird bereinigt' {
+		Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'c\.issuer_name' } {
+			[PSCustomObject]@{ name = 'AG_OLD'; subject = '"""CN=soon"""'; issuer_name = 'x'; expiry_date = (Get-Date).AddDays(-5) }
+		}
+		$r = New-sqmCertificateRequest -SqlInstance 'localhost,1434' -CertificateName 'AG_OLD' -OutputPath $TestDrive -Confirm:$false -WarningAction SilentlyContinue
+		$r.Subject | Should -Be 'CN=soon'
+		$r.SubjectAltNames | Should -Contain 'localhost'
+		$r.SubjectAltNames | Should -Not -Contain 'localhost,1434'
+	}
+
+	It '-ExpiringWithinDays steht in der Abfrage, ohne Treffer keine Ausgabe' {
+		$script:certs = @()
+		$r = New-sqmCertificateRequest -SqlInstance 'localhost' -ExpiringWithinDays 60 -OutputPath $TestDrive -Confirm:$false
+		$r | Should -BeNullOrEmpty
+		Should -Invoke -ModuleName sqmSQLTool Invoke-DbaQuery -Times 1 -Exactly -ParameterFilter { $Query -match 'DATEADD\(DAY, 60,' }
+	}
+
+	It '-Subject ohne -CertificateName wird abgelehnt' {
+		{ New-sqmCertificateRequest -SqlInstance 'localhost' -Expired -Subject 'CN=x' -OutputPath $TestDrive -Confirm:$false -EnableException } |
+		Should -Throw '*-Subject cannot be combined*'
+	}
+}

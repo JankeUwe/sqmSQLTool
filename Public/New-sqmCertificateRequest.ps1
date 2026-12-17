@@ -35,6 +35,16 @@
     Name of the existing certificate to use as a template. If not specified, a new
     certificate is created without a template (-Subject then becomes required).
 
+.PARAMETER Expired
+    Finds the expired certificates in -Database and creates one request per certificate, using it
+    as the template. Skipped (with a warning): certificates without a private key (partner public
+    keys, the partner has to request its own) and certificates that already have a successor with
+    the same subject which is still valid. System certificates (##..., MS_...) are ignored.
+    With -CertificateName only that certificate is checked.
+
+.PARAMETER ExpiringWithinDays
+    Like -Expired, but also includes certificates that expire within this number of days.
+
 .PARAMETER Database
     Database where the certificate resides. Default: master.
 
@@ -82,6 +92,14 @@
     New-sqmCertificateRequest -SqlInstance "SQL01" -CertificateName "AG_CERT"
 
 .EXAMPLE
+    # One CSR for every expired certificate in master
+    New-sqmCertificateRequest -SqlInstance "SQL01" -Expired
+
+.EXAMPLE
+    # Also renew what expires in the next 60 days
+    New-sqmCertificateRequest -SqlInstance "SQL01" -ExpiringWithinDays 60
+
+.EXAMPLE
     # New CSR without template, all fields specified manually
     New-sqmCertificateRequest -SqlInstance "SQL01" -Purpose "SSL" `
         -Subject "CN=SQL01.firma.de,O=Firma GmbH,L=Muenchen,C=DE" `
@@ -113,6 +131,11 @@ function New-sqmCertificateRequest
 		[System.Management.Automation.PSCredential]$SqlCredential,
 		[Parameter(Mandatory = $false)]
 		[string]$CertificateName,
+		[Parameter(Mandatory = $false)]
+		[switch]$Expired,
+		[Parameter(Mandatory = $false)]
+		[ValidateRange(0, 3650)]
+		[int]$ExpiringWithinDays,
 		[Parameter(Mandatory = $false)]
 		[string]$Database = 'master',
 		[Parameter(Mandatory = $false)]
@@ -160,6 +183,75 @@ function New-sqmCertificateRequest
 	
 	process
 	{
+		# Abgelaufene Zertifikate suchen und je Treffer einen Request mit diesem als Vorlage erzeugen
+		if ($Expired -or $PSBoundParameters.ContainsKey('ExpiringWithinDays'))
+		{
+			try
+			{
+				if (-not $script:dbatoolsAvailable) { throw "dbatools is not available." }
+				if ($Subject -and -not $CertificateName)
+				{
+					throw "-Subject cannot be combined with -Expired/-ExpiringWithinDays without -CertificateName: every certificate keeps its own subject."
+				}
+				
+				$listQuery = @"
+SELECT name, subject, expiry_date, pvt_key_encryption_type_desc AS KeyProtection,
+       CASE WHEN expiry_date < DATEADD(DAY, $ExpiringWithinDays, GETUTCDATE()) THEN 1 ELSE 0 END AS IsDue
+FROM sys.certificates
+WHERE name NOT LIKE '##%' AND name NOT LIKE 'MS[_]%'
+ORDER BY expiry_date
+"@
+				$allCerts = @(Invoke-DbaQuery -SqlInstance $SqlInstance -SqlCredential $SqlCredential -Database $Database -Query $listQuery -EnableException)
+				
+				$due = @($allCerts | Where-Object { $_.IsDue -eq 1 })
+				if ($CertificateName) { $due = @($due | Where-Object { $_.name -eq $CertificateName }) }
+				
+				if ($due.Count -eq 0)
+				{
+					$msg = "No expired certificate found in [$Database] on $SqlInstance (ExpiringWithinDays: $ExpiringWithinDays)."
+					Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "INFO"
+					Write-Information -MessageData $msg -InformationAction Continue
+					return
+				}
+				
+				$forward = @{ } + $PSBoundParameters
+				$forward.Remove('Expired')
+				$forward.Remove('ExpiringWithinDays')
+				$forward['SqlInstance'] = $SqlInstance
+				
+				foreach ($cert in $due)
+				{
+					$expiryText = '{0:yyyy-MM-dd}' -f $cert.expiry_date
+					if ($cert.KeyProtection -eq 'NO_PRIVATE_KEY')
+					{
+						$msg = "Skipped '$($cert.name)' (expiry $expiryText): no private key, the owner of the key has to request the new certificate."
+						Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "WARNING"
+						Write-Warning $msg
+						continue
+					}
+					$successor = $allCerts | Where-Object { $_.IsDue -ne 1 -and $_.name -ne $cert.name -and $_.subject -eq $cert.subject } | Select-Object -First 1
+					if ($successor)
+					{
+						$msg = "Skipped '$($cert.name)' (expiry $expiryText): '$($successor.name)' has the same subject and is still valid. Use -CertificateName without -Expired to request anyway."
+						Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "WARNING"
+						Write-Warning $msg
+						continue
+					}
+					Invoke-sqmLogging -Message "Certificate '$($cert.name)' is due (expiry $expiryText)." -FunctionName $functionName -Level "INFO"
+					$forward['CertificateName'] = $cert.name
+					New-sqmCertificateRequest @forward
+				}
+			}
+			catch
+			{
+				$errMsg = "Search for expired certificates failed: $($_.Exception.Message)"
+				Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
+				if ($EnableException) { throw }
+				Write-Error $errMsg
+			}
+			return
+		}
+		
 		try
 		{
 			$datestamp = Get-Date -Format 'yyyyMMdd_HHmmss'
@@ -197,7 +289,8 @@ WHERE c.name = '$($CertificateName -replace "'", "''")'
 				$existingCert = Invoke-DbaQuery @connParams -Query $certQuery -ErrorAction Stop
 				if (-not $existingCert) { throw "Zertifikat '$CertificateName' nicht gefunden." }
 				
-				$existingSubject = $existingCert.subject
+				# SQL speichert WITH SUBJECT = 'CN=x' mit umschliessenden Anfuehrungszeichen: """CN=x"""
+				$existingSubject = ([string]$existingCert.subject).Trim('"')
 				$existingIssuer = $existingCert.issuer_name
 				$existingExpiry = $existingCert.expiry_date
 				
@@ -211,6 +304,25 @@ WHERE c.name = '$($CertificateName -replace "'", "''")'
 "@
 				$ep = Invoke-DbaQuery @masterParams -Query $epQuery -ErrorAction SilentlyContinue
 				if ($ep) { $existingPurpose = 'AlwaysOn'; $boundEndpointName = $ep.EndpointName }
+				else
+				{
+					$brokerQuery = @"
+SELECT e.name AS EndpointName
+FROM sys.endpoints e
+INNER JOIN sys.service_broker_endpoints sbe ON e.endpoint_id = sbe.endpoint_id
+INNER JOIN sys.certificates c ON sbe.certificate_id = c.certificate_id
+WHERE c.name = '$($CertificateName -replace "'", "''")'
+"@
+					$tdeQuery = @"
+SELECT TOP (1) DB_NAME(dek.database_id) AS DatabaseName
+FROM sys.dm_database_encryption_keys dek
+INNER JOIN sys.certificates c ON dek.encryptor_thumbprint = c.thumbprint
+WHERE c.name = '$($CertificateName -replace "'", "''")'
+"@
+					$broker = Invoke-DbaQuery @masterParams -Query $brokerQuery -ErrorAction SilentlyContinue
+					if ($broker) { $existingPurpose = 'ServiceBroker'; $boundEndpointName = $broker.EndpointName }
+					elseif (Invoke-DbaQuery @masterParams -Query $tdeQuery -ErrorAction SilentlyContinue) { $existingPurpose = 'TDE' }
+				}
 				
 				# AG-Listener fuer SANs
 				$listenerQuery = @"
@@ -231,11 +343,13 @@ SELECT dns_name AS ListenerName FROM sys.availability_group_listeners
 			# -------------------------------------------------------------------
 			# Vorrang: expliziter Parameter ? aus Bestandszertifikat ? Fallback
 			$finalSubject = if ($Subject) { $Subject }
+			# CREATE CERTIFICATE ... WITH SUBJECT = 'Text' speichert freien Text, certreq braucht einen DN
+			elseif ($existingSubject -and $existingSubject -notmatch '=') { 'CN=' + ($existingSubject -replace '[",+;<>\\]', ' ').Trim() }
 			elseif ($existingSubject) { $existingSubject }
 			else
 			{
 				# Nur den Hostteil aufloesen - "HOST\INSTANZ" ist kein DNS-Name
-				$hostPart = ($SqlInstance -split '\\')[0]
+				$hostPart = ($SqlInstance -split '[\\,]')[0]
 				try { $fqdn = [System.Net.Dns]::GetHostEntry($hostPart).HostName }
 				catch { $fqdn = $hostPart }
 				$cn = "CN=$fqdn"
@@ -257,13 +371,15 @@ SELECT dns_name AS ListenerName FROM sys.availability_group_listeners
 			$sanList = [System.Collections.Generic.List[string]]::new()
 			
 			# NetBIOS-Name der Instanz (ohne \Instanzname)
-			$netbiosName = ($SqlInstance -split '\\')[0]
+			$netbiosName = ($SqlInstance -split '[\\,]')[0]
 			try { $fqdn = [System.Net.Dns]::GetHostEntry($netbiosName).HostName }
 			catch { $fqdn = $netbiosName }
 			
 			foreach ($san in @($cnValue, $fqdn, $netbiosName) + $agListeners + $SubjectAlternativeNames)
 			{
 				$san = $san.Trim()
+				# Freitext-CN ("AG cert SQL01") ist kein DNS-Name und gehoert nicht in die SANs
+				if ($san -match '\s') { continue }
 				if ($san -and $sanList -notcontains $san) { $sanList.Add($san) }
 			}
 			
@@ -296,6 +412,8 @@ SELECT dns_name AS ListenerName FROM sys.availability_group_listeners
 			# -------------------------------------------------------------------
 			$certName = if ($CertificateName) { $CertificateName }
 			else { "NEW_CERT" }
+			# Zertifikatsnamen duerfen Zeichen enthalten, die in Dateinamen verboten sind
+			$certName = $certName -replace '[\\/:*?"<>|\[\]]', '_'
 			$outDir = Join-Path $OutputPath "CSR_${safeInstance}_${certName}_${datestamp}"
 			if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
 			
@@ -378,7 +496,8 @@ $sanExtensionBlock
 				{
 					try
 					{
-						$certreqArgs = @('-new', '-f', $infFile, $csrFile)
+						# -q: ohne Adminrechte zeigt certreq sonst einen Dialog und die Funktion haengt
+						$certreqArgs = @('-new', '-q', '-f', $infFile, $csrFile)
 						$proc = Start-Process -FilePath $certreqPath -ArgumentList $certreqArgs `
 											  -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$outDir\certreq.log" `
 											  -RedirectStandardError "$outDir\certreq_err.log"

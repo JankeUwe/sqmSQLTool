@@ -1,5 +1,20 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.269.0] - 2026-12-17
+
+### Neu: New-sqmCertificateRequest -Expired / -ExpiringWithinDays
+
+- `-Expired` sucht die abgelaufenen Zertifikate in `-Database` (Standard master) und erzeugt je Zertifikat einen Request mit diesem als Vorlage. `-ExpiringWithinDays 60` nimmt zusaetzlich die bald ablaufenden mit.
+- Uebersprungen mit Warnung: Zertifikate ohne Private Key (Partner-Public-Keys) und solche mit gueltigem Nachfolger mit gleichem Subject. Systemzertifikate (`##...`, `MS_...`) werden ignoriert.
+- Vorlage: Service-Broker- und TDE-Zertifikate werden am Verwendungszweck erkannt.
+
+### Behoben
+
+- `certreq.exe` laeuft mit `-q`. Ohne Administratorrechte zeigte es einen Dialog und die Funktion blieb haengen.
+- Subject ohne DN-Form (`CREATE CERTIFICATE ... WITH SUBJECT = 'Text'`) wird zu `CN=Text`, umschliessende Anfuehrungszeichen werden entfernt. Freitext landet nicht in den SANs.
+- `-SqlInstance 'host,port'`: der Port gehoert nicht mehr in Subject und SANs.
+- Zertifikatsnamen mit in Dateinamen verbotenen Zeichen brechen die Ausgabe nicht mehr.
+
 ## [1.9.268.0] - 2026-12-15
 
 ### Neu: Invoke-sqmNtfsSetup wirkt auch unterhalb der Verzeichnisse, sysadmin-Gruppen standardmaessig
