@@ -36,14 +36,23 @@
     certificate is created without a template (-Subject then becomes required).
 
 .PARAMETER Expired
-    Finds the expired certificates in -Database and creates one request per certificate, using it
-    as the template. Skipped (with a warning): certificates without a private key (partner public
+    Finds the expired certificates in -Database and the expired TLS certificates in the Windows
+    store (LocalMachine\My) of the SQL Server host, and creates one request per certificate, using
+    it as the template.
+    Windows store: the certificate bound to the instance, plus Server Authentication certificates
+    with private key whose DNS name matches the host or an AG listener. If the bound certificate is
+    still valid, the others are skipped. A remote host is read through PowerShell remoting.
+    Skipped (with a warning): certificates without a private key (partner public
     keys, the partner has to request its own) and certificates that already have a successor with
     the same subject which is still valid. System certificates (##..., MS_...) are ignored.
-    With -CertificateName only that certificate is checked.
+    With -CertificateName only that SQL Server certificate is checked.
 
 .PARAMETER ExpiringWithinDays
     Like -Expired, but also includes certificates that expire within this number of days.
+
+.PARAMETER Thumbprint
+    Uses a certificate from LocalMachine\My as the template (TLS): subject and SANs are taken from it.
+    Cannot be combined with -CertificateName, -Expired or -ExpiringWithinDays.
 
 .PARAMETER Database
     Database where the certificate resides. Default: master.
@@ -96,6 +105,10 @@
     New-sqmCertificateRequest -SqlInstance "SQL01" -Expired
 
 .EXAMPLE
+    # Request based on the TLS certificate in the Windows store
+    New-sqmCertificateRequest -SqlInstance "SQL01" -Thumbprint "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2"
+
+.EXAMPLE
     # Also renew what expires in the next 60 days
     New-sqmCertificateRequest -SqlInstance "SQL01" -ExpiringWithinDays 60
 
@@ -131,6 +144,8 @@ function New-sqmCertificateRequest
 		[System.Management.Automation.PSCredential]$SqlCredential,
 		[Parameter(Mandatory = $false)]
 		[string]$CertificateName,
+		[Parameter(Mandatory = $false)]
+		[string]$Thumbprint,
 		[Parameter(Mandatory = $false)]
 		[switch]$Expired,
 		[Parameter(Mandatory = $false)]
@@ -188,58 +203,134 @@ function New-sqmCertificateRequest
 		{
 			try
 			{
-				if (-not $script:dbatoolsAvailable) { throw "dbatools is not available." }
+				if ($Thumbprint) { throw "-Thumbprint cannot be combined with -Expired/-ExpiringWithinDays." }
 				if ($Subject -and -not $CertificateName)
 				{
 					throw "-Subject cannot be combined with -Expired/-ExpiringWithinDays without -CertificateName: every certificate keeps its own subject."
-				}
-				
-				$listQuery = @"
-SELECT name, subject, expiry_date, pvt_key_encryption_type_desc AS KeyProtection,
-       CASE WHEN expiry_date < DATEADD(DAY, $ExpiringWithinDays, GETUTCDATE()) THEN 1 ELSE 0 END AS IsDue
-FROM sys.certificates
-WHERE name NOT LIKE '##%' AND name NOT LIKE 'MS[_]%'
-ORDER BY expiry_date
-"@
-				$allCerts = @(Invoke-DbaQuery -SqlInstance $SqlInstance -SqlCredential $SqlCredential -Database $Database -Query $listQuery -EnableException)
-				
-				$due = @($allCerts | Where-Object { $_.IsDue -eq 1 })
-				if ($CertificateName) { $due = @($due | Where-Object { $_.name -eq $CertificateName }) }
-				
-				if ($due.Count -eq 0)
-				{
-					$msg = "No expired certificate found in [$Database] on $SqlInstance (ExpiringWithinDays: $ExpiringWithinDays)."
-					Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "INFO"
-					Write-Information -MessageData $msg -InformationAction Continue
-					return
 				}
 				
 				$forward = @{ } + $PSBoundParameters
 				$forward.Remove('Expired')
 				$forward.Remove('ExpiringWithinDays')
 				$forward['SqlInstance'] = $SqlInstance
+				$dueCount = 0
+				$agNames = @()
 				
-				foreach ($cert in $due)
+				# --- 1. Zertifikate in SQL Server ---
+				# Eigener try: faellt SQL aus, wird der Windows-Speicher trotzdem geprueft
+				try
 				{
-					$expiryText = '{0:yyyy-MM-dd}' -f $cert.expiry_date
-					if ($cert.KeyProtection -eq 'NO_PRIVATE_KEY')
+					if (-not $script:dbatoolsAvailable) { throw "dbatools is not available." }
+					$listQuery = @"
+SELECT name, subject, expiry_date, pvt_key_encryption_type_desc AS KeyProtection,
+       CASE WHEN expiry_date < DATEADD(DAY, $ExpiringWithinDays, GETUTCDATE()) THEN 1 ELSE 0 END AS IsDue
+FROM sys.certificates
+WHERE name NOT LIKE '##%' AND name NOT LIKE 'MS[_]%'
+ORDER BY expiry_date
+"@
+					$allCerts = @(Invoke-DbaQuery -SqlInstance $SqlInstance -SqlCredential $SqlCredential -Database $Database -Query $listQuery -EnableException)
+					
+					$due = @($allCerts | Where-Object { $_.IsDue -eq 1 })
+					if ($CertificateName) { $due = @($due | Where-Object { $_.name -eq $CertificateName }) }
+					$dueCount += $due.Count
+					
+					foreach ($cert in $due)
 					{
-						$msg = "Skipped '$($cert.name)' (expiry $expiryText): no private key, the owner of the key has to request the new certificate."
-						Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "WARNING"
-						Write-Warning $msg
-						continue
+						$expiryText = '{0:yyyy-MM-dd}' -f $cert.expiry_date
+						if ($cert.KeyProtection -eq 'NO_PRIVATE_KEY')
+						{
+							$msg = "Skipped '$($cert.name)' (expiry $expiryText): no private key, the owner of the key has to request the new certificate."
+							Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "WARNING"
+							Write-Warning $msg
+							continue
+						}
+						$successor = $allCerts | Where-Object { $_.IsDue -ne 1 -and $_.name -ne $cert.name -and $_.subject -eq $cert.subject } | Select-Object -First 1
+						if ($successor)
+						{
+							$msg = "Skipped '$($cert.name)' (expiry $expiryText): '$($successor.name)' has the same subject and is still valid. Use -CertificateName without -Expired to request anyway."
+							Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "WARNING"
+							Write-Warning $msg
+							continue
+						}
+						Invoke-sqmLogging -Message "Certificate '$($cert.name)' is due (expiry $expiryText)." -FunctionName $functionName -Level "INFO"
+						$forward['CertificateName'] = $cert.name
+						New-sqmCertificateRequest @forward
 					}
-					$successor = $allCerts | Where-Object { $_.IsDue -ne 1 -and $_.name -ne $cert.name -and $_.subject -eq $cert.subject } | Select-Object -First 1
-					if ($successor)
+				}
+				catch
+				{
+					$errMsg = "Search for expired SQL Server certificates failed: $($_.Exception.Message)"
+					Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
+					if ($EnableException) { throw }
+					Write-Error $errMsg
+				}
+				
+				# --- 2. TLS-Zertifikate im Windows-Zertifikatsspeicher ---
+				if (-not $CertificateName)
+				{
+					try
 					{
-						$msg = "Skipped '$($cert.name)' (expiry $expiryText): '$($successor.name)' has the same subject and is still valid. Use -CertificateName without -Expired to request anyway."
-						Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "WARNING"
-						Write-Warning $msg
-						continue
+						$store = Get-sqmSqlTlsCandidate -SqlInstance $SqlInstance
+						
+						if ($script:dbatoolsAvailable)
+						{
+							$listenerQuery = 'SELECT dns_name AS ListenerName FROM sys.availability_group_listeners'
+							$agNames = @(Invoke-DbaQuery -SqlInstance $SqlInstance -SqlCredential $SqlCredential -Database master -Query $listenerQuery -ErrorAction SilentlyContinue |
+								Select-Object -ExpandProperty ListenerName -ErrorAction SilentlyContinue)
+						}
+						$ownNames = @(@($store.HostNames) + $agNames | Where-Object { $_ })
+						
+						$limit = (Get-Date).AddDays($ExpiringWithinDays)
+						$bound = @($store.Certificates | Where-Object { $_.Thumbprint -eq $store.BoundThumbprint }) | Select-Object -First 1
+						$relevant = @($store.Certificates | Where-Object {
+								$names = @($_.DnsNames)
+								$_.Thumbprint -eq $store.BoundThumbprint -or
+								($_.HasPrivateKey -and $_.ServerAuth -and @($ownNames | Where-Object { $names -contains $_ }).Count -gt 0)
+							})
+						# Gebundenes zuerst, danach je Subject nur das juengste abgelaufene
+						$tlsDue = @($relevant | Where-Object { $_.NotAfter -lt $limit } |
+							Sort-Object @{ Expression = { $_.Thumbprint -eq $store.BoundThumbprint }; Descending = $true }, @{ Expression = 'NotAfter'; Descending = $true } |
+							Group-Object Subject | ForEach-Object { $_.Group | Select-Object -First 1 })
+						$dueCount += $tlsDue.Count
+						
+						foreach ($tls in $tlsDue)
+						{
+							$label = "TLS certificate $($tls.Thumbprint) '$($tls.Subject)' (expiry $('{0:yyyy-MM-dd}' -f $tls.NotAfter))"
+							$isBound = $tls.Thumbprint -eq $store.BoundThumbprint
+							$successor = $relevant | Where-Object { $_.NotAfter -ge $limit -and $_.HasPrivateKey -and $_.Subject -eq $tls.Subject } | Select-Object -First 1
+							$skip = $null
+							if ($successor) { $skip = "$($successor.Thumbprint) has the same subject and is still valid" }
+							elseif (-not $isBound -and $bound -and $bound.NotAfter -ge $limit) { $skip = "SQL Server is bound to the still valid certificate $($bound.Thumbprint)" }
+							if ($skip)
+							{
+								if ($isBound) { $skip += ", but SQL Server still uses the old one. Bind it with Set-sqmSqlTlsCertificate -Thumbprint $($successor.Thumbprint)" }
+								$msg = "Skipped ${label}: $skip."
+								Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "WARNING"
+								Write-Warning $msg
+								continue
+							}
+							Invoke-sqmLogging -Message "$label is due." -FunctionName $functionName -Level "INFO"
+							$tlsForward = @{ } + $forward
+							$tlsForward.Remove('CertificateName')
+							$tlsForward['Thumbprint'] = $tls.Thumbprint
+							$tlsForward['Purpose'] = 'SSL'
+							New-sqmCertificateRequest @tlsForward
+						}
 					}
-					Invoke-sqmLogging -Message "Certificate '$($cert.name)' is due (expiry $expiryText)." -FunctionName $functionName -Level "INFO"
-					$forward['CertificateName'] = $cert.name
-					New-sqmCertificateRequest @forward
+					catch
+					{
+						$errMsg = "Search for expired TLS certificates in the Windows store failed: $($_.Exception.Message)"
+						Invoke-sqmLogging -Message $errMsg -FunctionName $functionName -Level "ERROR"
+						if ($EnableException) { throw }
+						Write-Error $errMsg
+					}
+				}
+				
+				if ($dueCount -eq 0)
+				{
+					$msg = "No expired certificate found for $SqlInstance (ExpiringWithinDays: $ExpiringWithinDays)."
+					Invoke-sqmLogging -Message $msg -FunctionName $functionName -Level "INFO"
+					Write-Information -MessageData $msg -InformationAction Continue
 				}
 			}
 			catch
@@ -266,6 +357,34 @@ ORDER BY expiry_date
 			$existingPurpose = $Purpose
 			$boundEndpointName = $null
 			$agListeners = @()
+			$templateSans = @()
+			$tlsTemplate = $null
+			
+			if ($Thumbprint)
+			{
+				if ($CertificateName) { throw "-Thumbprint and -CertificateName cannot be combined." }
+				$cleanThumbprint = $Thumbprint -replace '[^0-9A-Fa-f]', ''
+				$store = Get-sqmSqlTlsCandidate -SqlInstance $SqlInstance
+				$tlsTemplate = $store.Certificates | Where-Object { $_.Thumbprint -eq $cleanThumbprint } | Select-Object -First 1
+				if (-not $tlsTemplate) { throw "Certificate '$cleanThumbprint' not found in LocalMachine\My of the SQL Server host." }
+				
+				$existingSubject = $tlsTemplate.Subject
+				# Reine SAN-Zertifikate haben ein leeres Subject
+				if (-not $existingSubject) { $existingSubject = 'CN=' + @($tlsTemplate.DnsNames)[0] }
+				$existingIssuer = $tlsTemplate.Issuer
+				$existingExpiry = $tlsTemplate.NotAfter
+				$templateSans = @($tlsTemplate.DnsNames) + @($tlsTemplate.IpAddresses) | Where-Object { $_ }
+				
+				if ($script:dbatoolsAvailable)
+				{
+					$agListeners = @(Invoke-DbaQuery -SqlInstance $SqlInstance -SqlCredential $SqlCredential -Database master -Query 'SELECT dns_name AS ListenerName FROM sys.availability_group_listeners' -ErrorAction SilentlyContinue |
+						Select-Object -ExpandProperty ListenerName -ErrorAction SilentlyContinue)
+				}
+				if (@('.', 'localhost', $env:COMPUTERNAME) -notcontains ($SqlInstance -split '[\\,.]')[0] -and $SqlInstance -ne '.')
+				{
+					Write-Warning "certreq creates the private key on the computer it runs on. For a TLS certificate run this on the SQL Server host."
+				}
+			}
 			
 			if ($CertificateName)
 			{
@@ -375,7 +494,7 @@ SELECT dns_name AS ListenerName FROM sys.availability_group_listeners
 			try { $fqdn = [System.Net.Dns]::GetHostEntry($netbiosName).HostName }
 			catch { $fqdn = $netbiosName }
 			
-			foreach ($san in @($cnValue, $fqdn, $netbiosName) + $agListeners + $SubjectAlternativeNames)
+			foreach ($san in @($cnValue, $fqdn, $netbiosName) + $templateSans + $agListeners + $SubjectAlternativeNames)
 			{
 				$san = $san.Trim()
 				# Freitext-CN ("AG cert SQL01") ist kein DNS-Name und gehoert nicht in die SANs
@@ -411,6 +530,7 @@ SELECT dns_name AS ListenerName FROM sys.availability_group_listeners
 			# 5. Ausgabeverzeichnis
 			# -------------------------------------------------------------------
 			$certName = if ($CertificateName) { $CertificateName }
+			elseif ($tlsTemplate) { 'TLS_' + $tlsTemplate.Thumbprint.Substring(0, [Math]::Min(8, $tlsTemplate.Thumbprint.Length)) }
 			else { "NEW_CERT" }
 			# Zertifikatsnamen duerfen Zeichen enthalten, die in Dateinamen verboten sind
 			$certName = $certName -replace '[\\/:*?"<>|\[\]]', '_'
@@ -462,7 +582,7 @@ _continue_ = "$sanContinueValue"
 Signature = "`$Windows NT`$"
 
 [NewRequest]
-Subject                = "$finalSubject"
+Subject                = "$($finalSubject -replace '(?<!")"(?!")', '""')"
 KeySpec                = 1
 KeyLength              = $KeyLength
 Exportable             = TRUE
@@ -538,11 +658,12 @@ $sanExtensionBlock
 			$lines.Add("=" * 70)
 			$lines.Add("")
 			
-			if ($CertificateName -and $existingCert)
+			if (($CertificateName -and $existingCert) -or $tlsTemplate)
 			{
 				$lines.Add("BESTEHENDES ZERTIFIKAT (VORLAGE)")
 				$lines.Add("-" * 40)
-				$lines.Add("  Name         : $CertificateName")
+				if ($tlsTemplate) { $lines.Add("  Thumbprint   : $($tlsTemplate.Thumbprint) (LocalMachine\My)") }
+				else { $lines.Add("  Name         : $CertificateName") }
 				$lines.Add("  Subject      : $existingSubject")
 				$lines.Add("  Aussteller   : $existingIssuer")
 				$lines.Add("  Laeuft ab     : $(if ($existingExpiry) { $existingExpiry.ToString('yyyy-MM-dd') }
@@ -616,14 +737,14 @@ $sanExtensionBlock
 			$lines.Add("  Install-sqmCertificate -SqlInstance '$SqlInstance' \")
 			$lines.Add("      -CertFile 'C:\Certs\neues_zert.pfx' \")
 			$lines.Add("      -CertPassword (Read-Host -AsSecureString) \")
-			$lines.Add("      -Purpose '$finalPurpose'$(if ($boundEndpointName) { " -EndpointName '$boundEndpointName'" })")
+			$lines.Add("      -Purpose '$finalPurpose'$(if ($boundEndpointName) { " -EndpointName '$boundEndpointName'" })$(if ($finalPurpose -eq 'SSL') { ' -SetSqlServerSslCert' })")
 			$lines.Add("")
 			$lines.Add("  # CER+PVK-Import (CA liefert separat):")
 			$lines.Add("  Install-sqmCertificate -SqlInstance '$SqlInstance' \")
 			$lines.Add("      -CertFile 'C:\Certs\neues_zert.cer' \")
 			$lines.Add("      -PrivateKeyFile 'C:\Certs\neues_zert.pvk' \")
 			$lines.Add("      -CertPassword (Read-Host -AsSecureString) \")
-			$lines.Add("      -Purpose '$finalPurpose'$(if ($boundEndpointName) { " -EndpointName '$boundEndpointName'" })")
+			$lines.Add("      -Purpose '$finalPurpose'$(if ($boundEndpointName) { " -EndpointName '$boundEndpointName'" })$(if ($finalPurpose -eq 'SSL') { ' -SetSqlServerSslCert' })")
 			$lines.Add("")
 			
 			$lines.Add("GESPEICHERTE DATEIEN")
@@ -645,6 +766,7 @@ $sanExtensionBlock
 			$result = [PSCustomObject]@{
 				SqlInstance	     = $SqlInstance
 				ExistingCertName = $CertificateName
+				ExistingThumbprint = if ($tlsTemplate) { $tlsTemplate.Thumbprint } else { $null }
 				Subject		     = $finalSubject
 				SubjectAltNames  = $sanList.ToArray()
 				Purpose		     = $finalPurpose

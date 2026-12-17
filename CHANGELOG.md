@@ -1,5 +1,15 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.270.0] - 2026-12-17
+
+### Neu: New-sqmCertificateRequest findet auch abgelaufene TLS-Zertifikate im Windows-Zertifikatsspeicher
+
+- `-Expired` / `-ExpiringWithinDays` pruefen zusaetzlich `LocalMachine\My` des SQL-Server-Hosts (remote per PowerShell-Remoting): das an die Instanz gebundene Zertifikat sowie Server-Authentication-Zertifikate mit Private Key, deren DNS-Name zum Host oder AG-Listener passt.
+- Kein Request, wenn ein gueltiger Nachfolger existiert (dann Hinweis auf `Set-sqmSqlTlsCertificate`) oder SQL Server an ein noch gueltiges Zertifikat gebunden ist.
+- Neu: `-Thumbprint` nimmt ein Zertifikat aus dem Speicher als Vorlage (Subject, SANs, IP-Adressen). Neue Ergebniseigenschaft `ExistingThumbprint`.
+- Ist SQL Server nicht erreichbar, wird der Speicher trotzdem geprueft.
+- Bestelldatenblatt fuer SSL nennt `Install-sqmCertificate ... -SetSqlServerSslCert`.
+
 ## [1.9.269.0] - 2026-12-17
 
 ### Neu: New-sqmCertificateRequest -Expired / -ExpiringWithinDays

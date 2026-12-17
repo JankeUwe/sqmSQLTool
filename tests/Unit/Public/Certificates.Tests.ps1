@@ -231,6 +231,7 @@ Describe 'New-sqmCertificateRequest -Expired' {
 			[PSCustomObject]@{ name = 'TLS_OLD'; subject = 'CN=sql01'; expiry_date = (Get-Date).AddDays(-5); KeyProtection = 'ENCRYPTED_BY_MASTER_KEY'; IsDue = 1 }
 			[PSCustomObject]@{ name = 'TLS_NEW'; subject = 'CN=sql01'; expiry_date = (Get-Date).AddYears(2); KeyProtection = 'ENCRYPTED_BY_MASTER_KEY'; IsDue = 0 }
 		)
+		Mock -ModuleName sqmSQLTool Get-sqmSqlTlsCandidate { [PSCustomObject]@{ BoundThumbprint = $null; HostNames = @('SQL01'); Certificates = @() } }
 		Mock -ModuleName sqmSQLTool Invoke-DbaQuery { }
 		Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'AS IsDue' } { $script:certs }
 		Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'c\.issuer_name' } {
@@ -267,5 +268,71 @@ Describe 'New-sqmCertificateRequest -Expired' {
 	It '-Subject ohne -CertificateName wird abgelehnt' {
 		{ New-sqmCertificateRequest -SqlInstance 'localhost' -Expired -Subject 'CN=x' -OutputPath $TestDrive -Confirm:$false -EnableException } |
 		Should -Throw '*-Subject cannot be combined*'
+	}
+}
+
+Describe 'New-sqmCertificateRequest TLS (Windows-Zertifikatsspeicher)' {
+	BeforeAll {
+		function New-TestTlsCert($Thumbprint, $Subject, $Days, $Dns, [bool]$Key = $true, [bool]$Auth = $true)
+		{
+			[PSCustomObject]@{ Thumbprint = $Thumbprint; Subject = $Subject; Issuer = 'CN=CA'; NotAfter = (Get-Date).AddDays($Days)
+				HasPrivateKey = $Key; ServerAuth = $Auth; DnsNames = @($Dns); IpAddresses = @() }
+		}
+	}
+
+	BeforeEach {
+		Mock -ModuleName sqmSQLTool Invoke-sqmLogging { }
+		Mock -ModuleName sqmSQLTool Copy-sqmToCentralPath { }
+		Mock -ModuleName sqmSQLTool Write-Host { }
+		Mock -ModuleName sqmSQLTool Start-Process { [PSCustomObject]@{ ExitCode = 1 } }
+		Mock -ModuleName sqmSQLTool Invoke-DbaQuery { }
+		$script:store = [PSCustomObject]@{ BoundThumbprint = 'AAAA1111BBBB'; HostNames = @('SQL01', 'sql01.firma.de'); Certificates = @() }
+		Mock -ModuleName sqmSQLTool Get-sqmSqlTlsCandidate { $script:store }
+	}
+
+	It 'Abgelaufenes gebundenes Zertifikat: Request mit dessen Subject und SANs, fremde Zertifikate bleiben aussen vor' {
+		$script:store.Certificates = @(
+			(New-TestTlsCert 'AAAA1111BBBB' 'CN=sql01.firma.de, O="Firma, GmbH"' -10 @('sql01.firma.de', 'sqlalias.firma.de'))
+			(New-TestTlsCert 'CCCC' 'CN=web.firma.de' -10 'web.firma.de')
+			(New-TestTlsCert 'DDDD' 'CN=SQL01' -10 'SQL01' $true $false)
+		)
+		$r = @(New-sqmCertificateRequest -SqlInstance 'localhost' -Expired -OutputPath $TestDrive -Confirm:$false -WarningAction SilentlyContinue)
+		$r.Count | Should -Be 1
+		$r[0].ExistingThumbprint | Should -Be 'AAAA1111BBBB'
+		$r[0].Purpose | Should -Be 'SSL'
+		$r[0].SubjectAltNames | Should -Contain 'sqlalias.firma.de'
+		Get-Content $r[0].InfFile -Raw | Should -Match 'O=""Firma, GmbH""'
+		Get-Content $r[0].OrderSheetFile -Raw | Should -Match 'SetSqlServerSslCert'
+	}
+
+	It 'Gueltiger Nachfolger im Speicher: kein Request, Hinweis auf Set-sqmSqlTlsCertificate' {
+		$script:store.Certificates = @(
+			(New-TestTlsCert 'AAAA1111BBBB' 'CN=sql01.firma.de' -10 'sql01.firma.de')
+			(New-TestTlsCert 'EEEE' 'CN=sql01.firma.de' 300 'sql01.firma.de')
+		)
+		$r = New-sqmCertificateRequest -SqlInstance 'localhost' -Expired -OutputPath $TestDrive -Confirm:$false -WarningVariable warn -WarningAction SilentlyContinue
+		$r | Should -BeNullOrEmpty
+		"$warn" | Should -Match 'Set-sqmSqlTlsCertificate -Thumbprint EEEE'
+	}
+
+	It 'Gebundenes Zertifikat noch gueltig: alte Host-Zertifikate werden uebersprungen' {
+		$script:store.Certificates = @(
+			(New-TestTlsCert 'AAAA1111BBBB' 'CN=sql01.firma.de' 300 'sql01.firma.de')
+			(New-TestTlsCert 'FFFF' 'CN=SQL01' -10 'SQL01')
+		)
+		$r = New-sqmCertificateRequest -SqlInstance 'localhost' -Expired -OutputPath $TestDrive -Confirm:$false -WarningAction SilentlyContinue
+		$r | Should -BeNullOrEmpty
+	}
+
+	It 'SQL nicht erreichbar: der Windows-Speicher wird trotzdem geprueft' {
+		Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'AS IsDue' } { throw 'no connection' }
+		$script:store.Certificates = @((New-TestTlsCert 'AAAA1111BBBB' 'CN=sql01.firma.de' -10 'sql01.firma.de'))
+		$r = @(New-sqmCertificateRequest -SqlInstance 'localhost' -Expired -OutputPath $TestDrive -Confirm:$false -WarningAction SilentlyContinue -ErrorAction SilentlyContinue)
+		$r.Count | Should -Be 1
+	}
+
+	It '-Thumbprint unbekannt: Fehler' {
+		{ New-sqmCertificateRequest -SqlInstance 'localhost' -Thumbprint 'ABCD' -OutputPath $TestDrive -Confirm:$false -EnableException } |
+		Should -Throw '*not found in LocalMachine*'
 	}
 }
