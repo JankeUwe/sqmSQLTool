@@ -330,7 +330,12 @@ param(
     [switch]$PrimaryOnly
 )
 $ErrorActionPreference = 'Stop'
-Import-Module sqmSQLTool -Force
+# Unbeaufsichtigt: keine Update-Pruefung beim Modulimport (haengt ohne Netz/Share ohne Log und Fehler).
+$env:SQMSQLTOOL_SKIP_AUTO_UPDATE = '1'
+# Spur im Step-Ausgabetext/Jobverlauf: zeigt, ob der Wrapper ueberhaupt startet und wo er steht.
+Write-Output ("[{0:HH:mm:ss}] {1}: Start" -f (Get-Date), $FunctionName)
+Import-Module sqmSQLTool
+Write-Output ("[{0:HH:mm:ss}] Modul geladen" -f (Get-Date))
 
 $cmd = Get-Command -Name $FunctionName -Module sqmSQLTool -ErrorAction Stop
 $params = Import-Clixml -Path $ParamsPath
@@ -356,7 +361,9 @@ foreach ($opt in 'EnableException', 'Confirm') {
     }
 }
 
-& $FunctionName @params
+Write-Output ("[{0:HH:mm:ss}] Rufe {1} auf" -f (Get-Date), $FunctionName)
+& $FunctionName @params | Out-String -Width 200 | Write-Output
+Write-Output ("[{0:HH:mm:ss}] Fertig" -f (Get-Date))
 exit 0
 '@
 

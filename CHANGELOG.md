@@ -1,5 +1,14 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.271.0] - 2026-12-18
+
+### Fix: Agent-Standardjobs (AgLoginSync u.a.) haengen ohne Log und Fehler
+
+- Der Wrapper `generic-invoke.ps1` setzt `SQMSQLTOOL_SKIP_AUTO_UPDATE=1`, bevor er das Modul importiert. Sonst lief im Agent-Job die Update-Pruefung des Modulimports (bei `UpdateMode Auto` oder ohne Netz/Share) vor jedem Logeintrag und kehrte nie zurueck.
+- `Import-Module -Force` entfernt (kein Neuladen noetig).
+- Der Wrapper schreibt Start, Modul geladen, Aufruf und Fertig mit Uhrzeit in die Step-Ausgabe (Jobverlauf) sowie das Ergebnis der Funktion. Haengt ein Job wieder, sieht man, wo.
+- Bestehende Jobs: Wrapper neu schreiben lassen mit `Install-sqmStandardJob -Name AgLoginSync -Force` (auf jedem Replikat).
+
 ## [1.9.270.0] - 2026-12-17
 
 ### Neu: New-sqmCertificateRequest findet auch abgelaufene TLS-Zertifikate im Windows-Zertifikatsspeicher
