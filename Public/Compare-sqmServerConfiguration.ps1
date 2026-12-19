@@ -34,6 +34,8 @@
 
 .PARAMETER CompareDatabases
     Wenn gesetzt, werden Benutzerdatenbanken (Name, Owner, RecoveryModel, Collation) verglichen.
+    The TXT and HTML report also list all user databases side by side (exists, owner,
+    recovery model, collation, compatibility level, state, size), differences highlighted.
 
 .PARAMETER AllConfigOptions
     Wenn gesetzt, werden zusaetzlich alle Optionen aus sys.configurations (auch die advanced) und die globalen
@@ -209,6 +211,9 @@ function Compare-sqmServerConfiguration
 					IsSystemObject = $_.IsSystemObject
 					TrustworthyOn  = if ($trustIso) { $trustIso.TrustworthyOn } else { $null }
 					IsolationLevel = if ($trustIso) { $trustIso.IsolationLevel } else { $null }
+					CompatLevel    = [string]$_.CompatibilityLevel
+					Status         = [string]$_.Status
+					SizeMB         = [math]::Round([double]$_.SizeMB, 0)
 				}
 			}
 		}
@@ -566,10 +571,21 @@ WHERE sp.type IN ('S','U','G')
 				$sourceDbs = Get-DatabaseSimple $SourceInstance | Where-Object { -not $_.IsSystemObject }
 				$targetDbs = Get-DatabaseSimple $TargetInstance | Where-Object { -not $_.IsSystemObject }
 				$allDbNames = ($sourceDbs.Name + $targetDbs.Name) | Sort-Object -Unique
+				$dbMatrix = [System.Collections.Generic.List[PSCustomObject]]::new()
 				foreach ($dbName in $allDbNames)
 				{
 					$s = $sourceDbs | Where-Object { $_.Name -eq $dbName }
 					$t = $targetDbs | Where-Object { $_.Name -eq $dbName }
+					$dbMatrix.Add([PSCustomObject]@{
+							Database = $dbName
+							SrcExists = [bool]$s; TgtExists = [bool]$t
+							SrcOwner = $s.Owner; TgtOwner = $t.Owner
+							SrcRecovery = $s.RecoveryModel; TgtRecovery = $t.RecoveryModel
+							SrcCollation = $s.Collation; TgtCollation = $t.Collation
+							SrcCompat = $s.CompatLevel; TgtCompat = $t.CompatLevel
+							SrcState = $s.Status; TgtState = $t.Status
+							SrcSizeMB = $s.SizeMB; TgtSizeMB = $t.SizeMB
+						})
 					if (-not $s) { _AddResult 'Database' "Database '$dbName'" '<fehlt>' $t.Owner 'Critical'; continue }
 					if (-not $t) { _AddResult 'Database' "Database '$dbName'" $s.Owner '<fehlt>' 'Critical'; continue }
 					if ($s.Owner -ne $t.Owner) { _AddResult 'Database' "$dbName Owner" $s.Owner $t.Owner 'Warning' }
@@ -623,6 +639,16 @@ WHERE sp.type IN ('S','U','G')
 					$settingShort = if ($e.Setting.Length -gt 40) { $e.Setting.Substring(0, 37) + '...' } else { $e.Setting }
 					$lines.Add(("{0,-9} {1,-14} {2,-40} {3,-30} {4}" -f $e.Status, $e.Category, $settingShort, $e.SourceValue, $e.TargetValue))
 				}
+				if ($CompareDatabases -and $dbMatrix.Count -gt 0)
+				{
+					$lines.Add("")
+					$lines.Add("# Datenbanken nebeneinander (Source | Target)")
+					$lines.Add(("{0,-32} {1,-9} {2,-9} {3,-25} {4,-25} {5,-12} {6,-12} {7,-8} {8,-8}" -f 'Datenbank', 'Source', 'Target', 'Owner (S | T)', 'Recovery (S | T)', 'Compat S', 'Compat T', 'MB S', 'MB T'))
+					foreach ($m in $dbMatrix)
+					{
+						$lines.Add(("{0,-32} {1,-9} {2,-9} {3,-25} {4,-25} {5,-12} {6,-12} {7,-8} {8,-8}" -f $m.Database, $(if ($m.SrcExists) { 'ja' } else { 'FEHLT' }), $(if ($m.TgtExists) { 'ja' } else { 'FEHLT' }), "$($m.SrcOwner) | $($m.TgtOwner)", "$($m.SrcRecovery) | $($m.TgtRecovery)", $m.SrcCompat, $m.TgtCompat, $m.SrcSizeMB, $m.TgtSizeMB))
+					}
+				}
 				[System.IO.File]::WriteAllText($txtFile, ($lines -join "`n"), [System.Text.Encoding]::UTF8)
 
 				# HTML
@@ -638,6 +664,42 @@ WHERE sp.type IN ('S','U','G')
 						"<td>$(_h $e.TargetValue)</td>" +
 						"</tr>`n"
 				}
+				$dbMatrixHtml = ''
+				if ($CompareDatabases -and $dbMatrix.Count -gt 0)
+				{
+					$dbRows = ''
+					foreach ($m in $dbMatrix)
+					{
+						$cell = {
+							param($sv, $tv, $sev)
+							$c = if ([string]$sv -ne [string]$tv) { " class='$sev'" } else { '' }
+							"<td$c>$(_h $sv)</td><td$c>$(_h $tv)</td>"
+						}
+						$ex = {
+							param($sv, $tv)
+							$c = if ($sv -ne $tv) { " class='crit'" } else { " class='ok'" }
+							$t1 = if ($sv) { 'ja' } else { 'FEHLT' }; $t2 = if ($tv) { 'ja' } else { 'FEHLT' }
+							"<td$c>$t1</td><td$c>$t2</td>"
+						}
+						$dbRows += "<tr><td>$(_h $m.Database)</td>" + (& $ex $m.SrcExists $m.TgtExists) +
+							(& $cell $m.SrcOwner $m.TgtOwner 'warn') + (& $cell $m.SrcRecovery $m.TgtRecovery 'warn') +
+							(& $cell $m.SrcCollation $m.TgtCollation 'warn') + (& $cell $m.SrcCompat $m.TgtCompat 'warn') +
+							(& $cell $m.SrcState $m.TgtState 'warn') + (& $cell $m.SrcSizeMB $m.TgtSizeMB 'warn') + "</tr>`n"
+					}
+					$sH = _h $SourceInstance; $tH = _h $TargetInstance
+					$dbMatrixHtml = @"
+<h2>Datenbanken nebeneinander</h2>
+<table>
+<thead>
+<tr><th rowspan="2">Datenbank</th><th colspan="2">Vorhanden</th><th colspan="2">Owner</th><th colspan="2">Recovery</th><th colspan="2">Collation</th><th colspan="2">Compat</th><th colspan="2">Status</th><th colspan="2">Groesse MB</th></tr>
+<tr><th>$sH</th><th>$tH</th><th>$sH</th><th>$tH</th><th>$sH</th><th>$tH</th><th>$sH</th><th>$tH</th><th>$sH</th><th>$tH</th><th>$sH</th><th>$tH</th><th>$sH</th><th>$tH</th></tr>
+</thead>
+<tbody>
+$dbRows
+</tbody>
+</table>
+"@
+				}
 				$bodyHtml = @"
 <table>
 <thead><tr><th>Status</th><th>Kategorie</th><th>Setting</th><th>Source ($(_h $SourceInstance))</th><th>Target ($(_h $TargetInstance))</th></tr></thead>
@@ -646,6 +708,7 @@ $rowsHtml
 </tbody>
 </table>
 <p style="color:#94a8c0;font-size:12px;">Critical: $cntCrit &nbsp;|&nbsp; Warning: $cntWarn &nbsp;|&nbsp; OK: $cntOk</p>
+$dbMatrixHtml
 "@
 				$html = ConvertTo-sqmHtmlReport -Title "Server-Konfigurationsvergleich" -Subtitle "$SourceInstance vs $TargetInstance - Erstellt: $timestamp" -BodyHtml $bodyHtml
 				[System.IO.File]::WriteAllText($htmlFile, $html, [System.Text.Encoding]::UTF8)
