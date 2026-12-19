@@ -1,5 +1,13 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.272.0] - 2026-12-19
+
+### Neu: Set-sqmServerAudit und Get-sqmServerAuditLog (SQL Server Audit)
+
+- `Set-sqmServerAudit` legt in einem Aufruf Server Audit (Dateiziel), Serverspezifikation und optional die Objektueberwachung einzelner Tabellen an (`-Database`, `-ObjectName`). Wiederholte Aufrufe aendern nur die uebergebenen Parameter. `-ExcludeLoginNoise` filtert ausschliesslich erfolgreiche Logins der genannten Konten, `-Disable` schaltet aus, `-Remove` entfernt Audit und Spezifikationen (Dateien bleiben). `-AuditGuid` fuer weitere AG-Replikate.
+- `Get-sqmServerAuditLog` liest die Ereignisse mit Aktionsnamen, lokaler Zeit und UTC, angemeldetem und ausfuehrendem Login; Filter nach Zeit, Login, Datenbank, Objekt, Aktion, nur Fehlschlaege. `-Summary` zeigt die Laermquellen, `-Status` ob die Audits wirklich aufzeichnen, `-OutputPath` schreibt CSV und HTML.
+- Getestet unter Windows PowerShell 5.1 gegen SQL Server 2025 (Linux). Nicht getestet: AlwaysOn-Replikate und aeltere SQL-Versionen.
+
 ## [1.9.271.0] - 2026-12-18
 
 ### Fix: Agent-Standardjobs (AgLoginSync u.a.) haengen ohne Log und Fehler

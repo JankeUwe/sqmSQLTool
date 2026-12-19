@@ -131,6 +131,8 @@ Set-sqmConfig -UpdateMode Off         # no check
 - `Get-sqmADGroupMembers` - Validate AD group memberships
 - `Get-sqmTlsStatus` - SQL Server TLS/SSL configuration
 - `Invoke-sqmLoginAudit` - Login activity tracking
+- `Set-sqmServerAudit` - Set up SQL Server Audit (server events, sensitive tables, login noise filter)
+- `Get-sqmServerAuditLog` - Read the audit: events, volume summary, is it recording
 
 ### Configuration & Deployment
 - `Export-sqmServerConfiguration` - Full instance configuration export

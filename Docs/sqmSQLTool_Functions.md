@@ -3038,6 +3038,34 @@ Get-sqmSQLInstanceCheck
 ```powershell
 Get-sqmSQLInstanceCheck -SqlInstance "SQL01\INSTANCE" -Detailed
 
+### Set-sqmServerAudit
+
+Creates or changes a SQL Server Audit: file target, server audit specification and optionally object auditing for sensitive tables. Changes only what is passed; AUDIT_CHANGE_GROUP is always included.
+
+- **-Category** - server events (default: all)
+- **-AuditPath, -MaxSizeMB, -MaxRolloverFiles, -OnFailure, -QueueDelayMs** - target settings
+- **-Database, -ObjectName, -DataAction** - record access to these tables
+- **-ExcludeLoginNoise** - drop only the successful logins of these accounts
+- **-AuditGuid** - same GUID on further AG replicas
+- **-Disable / -Remove** - switch off or drop (files are kept)
+
+```powershell
+Set-sqmServerAudit -SqlInstance SQL01 -AuditPath D:\SQLAudit -Database HR -ObjectName dbo.Salary
+```
+
+### Get-sqmServerAuditLog
+
+Reads the audit files: events with action name, UTC and local time, connected and acting login. Read-only.
+
+- **-Since, -Until, -Login, -Database, -ObjectName, -Action, -FailedOnly, -ExcludeSuccessfulLogins, -Top** - filters
+- **-Summary** - volume per action, login and application
+- **-Status** - is each audit recording
+- **-OutputPath** - also write CSV and HTML
+
+```powershell
+Get-sqmServerAuditLog -SqlInstance SQL01 -ExcludeSuccessfulLogins
+```
+
 ### Invoke-sqmLoginAudit
 
 Comprehensive audit of all SQL Server logins on one or more instances.
