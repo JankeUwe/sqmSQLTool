@@ -126,7 +126,7 @@ td input.empty { border-color: #8a6a1f; background: #231c0b; }
 var MAPCOLS = ['Anwendung', 'Obergruppe', 'Schutzbedarf', 'Kritikalitaet', 'RPO', 'RTO', 'Wartungsfenster', 'Ansprechpartner', 'Bemerkung'];
 var NZ = 'NICHT ZUGEORDNET';
 var MAX_AGE_DAYS = 30;
-var PROVIDER_TABS = ['Zusammenfassung', 'Zuordnung', 'Server', 'Platten', 'Datentraeger', 'SQL-Instanzen', 'Datenbanken', 'Dateien', 'Abhaengigkeiten', 'HA-DR', 'Komponenten', 'Agent-Jobs', 'Pruefbericht'];
+var PROVIDER_TABS = ['Zusammenfassung', 'Zuordnung', 'Server', 'Platten', 'Datentraeger', 'SQL-Instanzen', 'Datenbanken', 'Dateien', 'Abhaengigkeiten', 'HA-DR', 'Komponenten', 'Agent-Jobs', 'SSIS-Katalog', 'Pruefbericht'];
 var SEC_TABS = ['Sec-Zusammenfassung', 'Logins', 'Server-Rechte', 'DB-User', 'DB-Rollen', 'Rollenmitglieder', 'DB-Berechtigungen'];
 var SEC_KEYS = ['logins', 'server_permissions', 'db_users', 'db_roles', 'db_role_members', 'db_permissions'];
 
@@ -242,6 +242,10 @@ function mapVal(sc, col, scanKey) {
 }
 function hasSecurity(sc) { return asList(sc.instances).some(function (i) { return i.logins !== null && i.logins !== undefined; }); }
 
+function ssisStatus(v) {
+  var t = { 1: 'created', 2: 'running', 3: 'canceled', 4: 'failed', 5: 'pending', 6: 'ended unexpectedly', 7: 'succeeded', 8: 'stopping', 9: 'completed' };
+  return (v === null || v === undefined) ? null : (t[v] || v);
+}
 function build() {
   var scans = S.scans, byHost = {}, rep = S.notes.slice(), now = Date.now();
   scans.forEach(function (s) { byHost[up(s.host.computer_name)] = s; });
@@ -266,7 +270,7 @@ function build() {
     });
   });
 
-  var sv = [], dk = [], hw = [], ins = [], db = [], fl = [], dep = [], ha = [], cp = [], jb = [], anyJobs = false, reportedPartners = {};
+  var sv = [], dk = [], hw = [], ins = [], db = [], fl = [], dep = [], ha = [], cp = [], jb = [], anyJobs = false, ss = [], anySsis = false, reportedPartners = {};
   scans.forEach(function (s) {
     var h = s.host, hn = h.computer_name, cpu = h.cpu || {}, insts = asList(s.instances);
     var app = mapVal(s, 'Anwendung', 'application') || NZ, grp = mapVal(s, 'Obergruppe', 'parent_group') || NZ;
@@ -338,6 +342,7 @@ function build() {
         'Transaktionen/s (Messung)': ld.transactions_per_sec_sampled, 'Transaktionen/s (avg)': ld.transactions_per_sec_avg_since_start, 'Verbindungen': ld.user_connections,
         'Anzahl DBs (ohne tempdb)': userDbs.length, 'DB-Daten GB': gb(sum(userDbs, 'data_size_mb'), 1),
         'Agent-Jobs': sumJ.total, 'Agent-Jobs aktiv': sumJ.enabled, 'Linked Server': asList(i.linked_servers).length,
+        'SSIS-Pakete (SSISDB)': i.ssis_catalog ? asList(i.ssis_catalog.packages).filter(function (p) { return p.package; }).length : null,
         'DB-Mail-Profile': comp.database_mail_profiles, 'Credentials': asList(comp.credentials).length, 'Proxies': asList(comp.proxies).length,
         'Availability Group': agNames, 'AG-Rolle (lokal)': agLocal, 'AG-Partnerknoten': agPartners,
         'xp_cmdshell': cfg['xp_cmdshell'], 'CLR aktiv': cfg['clr enabled']
@@ -380,6 +385,15 @@ function build() {
           if (j.external_refs) dep.push({ 'Typ': 'Agent-Job extern', 'Server': hn, 'Instanz': i.instance_name, 'Quelle': j.name, 'Ziel': j.external_refs, 'Detail': j.subsystems, 'Info': null });
         });
       }
+      if (i.ssis_catalog) {
+        var sc = i.ssis_catalog;
+        anySsis = true;
+        if (sc.state !== 'ONLINE') R('HINWEIS', hn, 'Instanz ' + i.instance_name + ': SSISDB ist ' + sc.state + ', der SSIS-Katalog wurde nicht gelesen.');
+        asList(sc.packages).forEach(function (p) {
+          ss.push({ 'Server': hn, 'Instanz': i.instance_name, 'Ordner': p.folder, 'Projekt': p.project, 'Paket': p.package, 'Version': p.version, 'Letztes Deployment': p.last_deployed, 'Deployed von': p.deployed_by,
+                    'Environment-Referenzen': p.environment_refs, 'Starts (Historie)': p.executions, 'Letzter Start': p.last_start, 'Letzter Status': ssisStatus(p.last_status) });
+        });
+      }
       asList(haI.availability_replicas).forEach(function (r) { ha.push({ 'Server': hn, 'Instanz': i.instance_name, 'Typ': 'AG-Replikat', 'Name': r.ag_name, 'Detail': r.replica_server_name, 'Info': r.role_desc + ' / ' + r.availability_mode_desc + ' / ' + r.failover_mode_desc + ' / Secondary: ' + r.secondary_role_allow_connections_desc }); });
       asList(haI.listeners).forEach(function (r) { ha.push({ 'Server': hn, 'Instanz': i.instance_name, 'Typ': 'AG-Listener', 'Name': r.ag_name, 'Detail': r.dns_name, 'Info': 'Port ' + r.port }); });
       asList(haI.availability_databases).forEach(function (r) { ha.push({ 'Server': hn, 'Instanz': i.instance_name, 'Typ': 'AG-Datenbank', 'Name': r.ag_name, 'Detail': r.database_name, 'Info': null }); });
@@ -417,6 +431,7 @@ function build() {
 
   var sheets = { 'Zusammenfassung': sm, 'Server': sv, 'Platten': dk, 'Datentraeger': hw, 'SQL-Instanzen': ins, 'Datenbanken': db, 'Dateien': fl, 'Abhaengigkeiten': dep, 'HA-DR': ha, 'Komponenten': cp };
   if (anyJobs) sheets['Agent-Jobs'] = jb;
+  if (anySsis) sheets['SSIS-Katalog'] = ss;
 
   /* security */
   var sec = { 'Sec-Zusammenfassung': [], 'Logins': [], 'Server-Rechte': [], 'DB-User': [], 'DB-Rollen': [], 'Rollenmitglieder': [], 'DB-Berechtigungen': [] };
@@ -544,7 +559,7 @@ function renderTable() {
 
 /* ---------- tabs ---------- */
 function visibleTabs() {
-  var t = PROVIDER_TABS.filter(function (x) { return x !== 'Agent-Jobs' || S.model.sheets['Agent-Jobs']; });
+  var t = PROVIDER_TABS.filter(function (x) { return (x !== 'Agent-Jobs' && x !== 'SSIS-Katalog') || S.model.sheets[x]; });
   if (S.secShow) t = t.concat(SEC_TABS);
   return t;
 }

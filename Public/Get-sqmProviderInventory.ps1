@@ -18,6 +18,10 @@
     tables are scanned. Job step commands are NOT stored (they may contain secrets); only detected
     external references (UNC paths, linked servers, OPENQUERY) are stored.
 
+    If the instance has an SSIS catalog (SSISDB), its folders, projects and packages are listed with
+    deployment time, environment references and the executions kept in the catalog. This needs
+    sysadmin or the ssis_admin role in SSISDB; otherwise the scan counts as incomplete.
+
     AlwaysOn: with -AllReplicas (default) the partner nodes of every availability group found are
     scanned in the same run, one HTML file per node (host data remotely via CIM). The function then
     returns one summary object per node.
@@ -95,6 +99,7 @@
 
 .PARAMETER HideDatabaseOwner
     Hides the real owners: every database owner and every SQL Agent job owner is written as 'sa'.
+    The same applies to the account that deployed an SSIS project.
     Use this so that no internal accounts (renamed sa login, personal or service accounts) appear
     in documents for third parties. The security section (logins, users) is not changed; the
     viewer removes it from the provider export anyway.
@@ -176,7 +181,7 @@ function Get-sqmProviderInventory
 		[bool]$AllReplicas = $true
 	)
 
-	$ToolVersion = '0.2.0'
+	$ToolVersion = '0.3.0'
 	$SchemaVersion = '1.0'
 	$ErrorActionPreference = 'Stop'
 	$queryTimeout = $QueryTimeoutSeconds
@@ -1003,6 +1008,50 @@ function Get-sqmProviderInventory
 					Invoke-Q $conn 'SELECT DB_NAME(database_id) AS database_name, mirroring_role_desc, mirroring_state_desc, mirroring_partner_name FROM sys.database_mirroring WHERE mirroring_guid IS NOT NULL'
 				})
 			$inst.high_availability = $ha
+
+			#--- SSIS catalog (project deployment model). Three-part names, so no database context is needed
+			# for the data; the context is only switched to check whether the whole catalog is visible.
+			$ssisDb = Invoke-Section 'ssis.database' { Invoke-Q $conn "SELECT state_desc FROM sys.databases WHERE name = N'SSISDB'" } | Select-Object -First 1
+			if ($ssisDb)
+			{
+				$ssis = [ordered]@{ state = [string]$ssisDb.state_desc; packages = @() }
+				$ssisAg = $agRoleByDb['SSISDB']
+				if ($ssisAg -and $ssisAg.role_desc -eq 'SECONDARY') { $ssis.state = 'SECONDARY' }
+				elseif ($ssisDb.state_desc -eq 'ONLINE')
+				{
+					Invoke-Section 'ssis.catalog' {
+						# catalog views filter rows by permission: without these roles the list would be silently incomplete
+						$conn.ChangeDatabase('SSISDB')
+						try { $full = (Invoke-Q $conn "SELECT CASE WHEN IS_SRVROLEMEMBER('sysadmin') = 1 OR IS_MEMBER('ssis_admin') = 1 THEN 1 ELSE 0 END AS full_access" | Select-Object -First 1).full_access }
+						finally { $conn.ChangeDatabase('master') }
+						if ($full -ne 1) { throw 'SSISDB catalog is only partially visible: the login needs sysadmin or ssis_admin in SSISDB.' }
+
+						$ssis.packages = @(Invoke-Q $conn @'
+SELECT f.name AS folder_name, p.name AS project_name, pk.name AS package_name,
+ CAST(pk.version_major AS varchar(10)) + '.' + CAST(pk.version_minor AS varchar(10)) + '.' + CAST(pk.version_build AS varchar(10)) AS package_version,
+ p.last_deployed_time, p.deployed_by_name,
+ (SELECT COUNT(*) FROM SSISDB.catalog.environment_references r WHERE r.project_id = p.project_id) AS environment_refs,
+ x.executions, x.last_start_time, x.last_status
+FROM SSISDB.catalog.projects p
+JOIN SSISDB.catalog.folders f ON f.folder_id = p.folder_id
+LEFT JOIN SSISDB.catalog.packages pk ON pk.project_id = p.project_id
+LEFT JOIN (SELECT folder_name, project_name, package_name, start_time AS last_start_time, status AS last_status,
+  COUNT(*) OVER (PARTITION BY folder_name, project_name, package_name) AS executions,
+  ROW_NUMBER() OVER (PARTITION BY folder_name, project_name, package_name ORDER BY execution_id DESC) AS rn
+ FROM SSISDB.catalog.executions) x ON x.rn = 1 AND x.folder_name = f.name AND x.project_name = p.name AND x.package_name = pk.name
+ORDER BY f.name, p.name, pk.name
+'@ | ForEach-Object {
+								[pscustomobject][ordered]@{
+									folder = $_.folder_name; project = $_.project_name; package = $_.package_name; version = $_.package_version
+									last_deployed = $_.last_deployed_time
+									deployed_by = $(if ($HideDatabaseOwner) { 'sa' } else { $_.deployed_by_name })
+									environment_refs = $_.environment_refs; executions = $_.executions; last_start = $_.last_start_time; last_status = $_.last_status
+								}
+							})
+					}
+				}
+				$inst.ssis_catalog = $ssis
+			}
 
 			#--- components, encryption, credentials
 			$comp = [ordered]@{ }

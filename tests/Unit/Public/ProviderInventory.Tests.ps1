@@ -84,6 +84,32 @@ Describe 'Get-sqmProviderInventory' {
     }
 }
 
+Describe 'SSIS-Katalog (SSISDB) im Provider-Inventar' {
+    BeforeAll {
+        $script:scanSrc = (Get-Command Get-sqmProviderInventory).ScriptBlock.Ast.Extent.Text
+        $script:viewer = InModuleScope sqmSQLTool { ConvertTo-sqmProviderInventoryHtml -ScanJson @('{"host":{"computer_name":"X"},"instances":[]}') }
+    }
+
+    It 'liest Ordner, Projekte und Pakete aus dem Katalog' {
+        foreach ($t in 'SSISDB.catalog.folders', 'SSISDB.catalog.projects', 'SSISDB.catalog.packages') {
+            $script:scanSrc | Should -Match ([regex]::Escape($t))
+        }
+    }
+
+    It 'wertet fehlende Rechte als Fehler statt eine unvollstaendige Liste zu liefern' {
+        $script:scanSrc | Should -Match ([regex]::Escape("IS_MEMBER('ssis_admin')"))
+        $script:scanSrc | Should -Match 'SSISDB catalog is only partially visible'
+    }
+
+    It 'verbirgt den deployenden Account mit -HideDatabaseOwner' {
+        $script:scanSrc | Should -Match ([regex]::Escape("deployed_by = `$(if (`$HideDatabaseOwner) { 'sa' }"))
+    }
+
+    It 'hat im Viewer den Tab SSIS-Katalog' {
+        $script:viewer | Should -Match ([regex]::Escape("sheets['SSIS-Katalog'] = ss"))
+    }
+}
+
 Describe 'ConvertTo-sqmProviderInventoryHtml' {
     BeforeAll {
         $script:Json = '{"schema_version":"1.0","scan_started":"2026-11-13T08:00:00","host":{"computer_name":"TESTHOST1"},"instances":[]}'

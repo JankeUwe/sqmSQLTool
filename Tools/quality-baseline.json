@@ -10,7 +10,7 @@
                     "PublicWithoutTest":  64,
                     "BareShouldThrow":  33,
                     "SkippedTests":  2,
-                    "CoveragePercent":  39.05
+                    "CoveragePercent":  39.42
                 },
     "exceptions":  [
 

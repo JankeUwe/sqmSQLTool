@@ -1,5 +1,15 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.274.0] - 2026-12-21
+
+### Neu: Get-sqmProviderInventory listet den SSIS-Katalog (SSISDB)
+
+- Neuer Viewer-Tab `SSIS-Katalog`: Ordner, Projekt, Paket, Version, letztes Deployment, deployender Account, Environment-Referenzen, Starts in der Katalog-Historie, letzter Start und Status. In `SQL-Instanzen` zusaetzlich die Spalte `SSIS-Pakete (SSISDB)`.
+- Braucht sysadmin oder `ssis_admin` in SSISDB. Fehlt das Recht, gilt der Scan als unvollstaendig (keine Datei), statt eine gefilterte Liste zu liefern.
+- `-HideDatabaseOwner` ersetzt auch den deployenden Account durch `sa`. Auf AG-Secondaries wird der Katalog nicht gelesen (Hinweis im Pruefbericht).
+- Gestartet werden nur Einstiegspakete gezaehlt; Child-Pakete erscheinen ohne Starts.
+- Getestet unter Windows PowerShell 5.1 gegen SQL Server 2022 mit nachgebildeten Katalogtabellen. Nicht gegen einen echten SSIS-Katalog getestet.
+
 ## [1.9.273.0] - 2026-12-21
 
 ### Fix: Update-Nachfrage darf bei automatisierter Ausfuehrung nie erscheinen
