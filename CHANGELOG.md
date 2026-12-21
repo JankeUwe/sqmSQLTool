@@ -1,5 +1,12 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.273.0] - 2026-12-21
+
+### Fix: Update-Nachfrage darf bei automatisierter Ausfuehrung nie erscheinen
+
+- Zusaetzlich zu den bisherigen Pruefungen (nicht interaktive Sitzung, `-NonInteractive`) fragt der Modulimport nicht mehr in Sitzung 0, bei Skriptaufrufen (`-File`, `-Command`, `-EncodedCommand`, `*.ps1`) ohne `-NoExit` und bei umgeleiteter Eingabe. Betrifft vor allem geplante Tasks unter einem angemeldeten Benutzer.
+- Wer per Skript startet und das Update trotzdem will: `Update-sqmModule` aufrufen oder `UpdateMode Auto` setzen.
+
 ## [1.9.272.0] - 2026-12-19
 
 ### Neu: Set-sqmServerAudit und Get-sqmServerAuditLog (SQL Server Audit)

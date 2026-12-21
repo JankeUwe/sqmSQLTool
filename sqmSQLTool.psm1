@@ -1040,8 +1040,9 @@ function Invoke-sqmUpdateOffer
 #   UpdateMode 'Prompt' (Standard): neuere Version anbieten
 #   UpdateMode 'Auto'             : ohne Rueckfrage installieren
 #   UpdateMode 'Off'              : nicht pruefen
-# Ohne Benutzer (Agent-Job, geplanter Task, -NonInteractive) kann niemand antworten: dort
-# wird im Prompt-Modus nicht geprueft, sonst haengt der Import an der Rueckfrage.
+# Automatisiert (Agent-Job, geplanter Task, Skriptaufruf, -NonInteractive) kann niemand
+# antworten: dort wird im Prompt-Modus nicht geprueft, sonst haengt der Import an der
+# Rueckfrage. Regeln: Private\Test-sqmUpdatePromptAllowed.ps1.
 # Der Import darf an der Update-Pruefung nie scheitern.
 # =============================================================================
 $updateMode = "$($script:sqmModuleConfig['UpdateMode'])"
@@ -1049,7 +1050,7 @@ if ($updateMode -notin 'Prompt', 'Auto', 'Off') { $updateMode = 'Prompt' }
 $useMessageBox = $env:SQMSQLTOOL_UPDATE_UI -eq 'MessageBox'
 $skipUpdateCheck = ($updateMode -eq 'Off') -or
 	($env:SQMSQLTOOL_SKIP_AUTO_UPDATE -eq '1') -or ($env:MSSQLTOOLS_SKIP_AUTO_UPDATE -eq '1') -or
-	($updateMode -eq 'Prompt' -and -not $useMessageBox -and -not (Test-sqmInteractiveSession))
+	($updateMode -eq 'Prompt' -and -not (Test-sqmUpdatePromptAllowed -MessageBox:$useMessageBox))
 
 if (-not $skipUpdateCheck)
 {
