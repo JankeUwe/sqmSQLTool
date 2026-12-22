@@ -58,6 +58,7 @@ $categoryMap = @{
     'Invoke-sqmHealthReport'              = 'Monitoring & Health Checks'
     'Get-sqmFileLatencyReport'            = 'Performance Analysis & Optimization'
     'Get-sqmLinkedServerUsage'            = 'Reporting & Analysis'
+    'Test-sqmLinkedServer'                = 'Reporting & Analysis'
     'Get-sqmLoginLastAccess'              = 'Login & User Security'
     'Get-sqmLoginPermissions'             = 'Login & User Security'
     'Get-sqmLoginSettings'                = 'Login & User Security'

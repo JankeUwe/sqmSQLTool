@@ -1,5 +1,13 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.275.0] - 2026-12-22
+
+### Neu: Test-sqmLinkedServer (alle Linked Server einer Instanz testen)
+
+- Prueft jeden Linked Server mit `sp_testlinkedserver` und liefert je Server Status, Fehlertext des Providers, Provider, Datenquelle, Login-Mapping und Dauer. Ein Fehler bricht den Lauf nicht ab. Filter `-LinkedServer` / `-ExcludeLinkedServer`, `-TimeoutSeconds`, Bericht als HTML und CSV.
+- Der Test gilt nur fuer den ausfuehrenden Login und prueft nur den Verbindungsaufbau, keine Rechte auf entfernte Objekte und kein MSDTC.
+- Getestet unter Windows PowerShell 5.1 gegen SQL Server 2025 (Linux) mit Linked Servern auf SQL Server 2022: OK, falsches Passwort, nicht erreichbarer Host. Andere Provider (Oracle, PostgreSQL) nicht getestet.
+
 ## [1.9.274.0] - 2026-12-21
 
 ### Neu: Get-sqmProviderInventory listet den SSIS-Katalog (SSISDB)

@@ -77,7 +77,7 @@ Import-Module ./sqmSQLTool/sqmSQLTool.psd1 -Force
 ### Verify Installation
 ```powershell
 Get-Command -Module sqmSQLTool | Measure-Object
-# Output: 163 functions
+# Output: 164 functions
 ```
 
 ### Updates
@@ -146,7 +146,7 @@ Set-sqmConfig -UpdateMode Off         # no check
 ## 📚 Documentation
 
 ### Full Command Reference
-Complete documentation with examples for all 163 functions:
+Complete documentation with examples for all 164 functions:
 - **HTML Reference**: https://www.powershelldba.de/sqmsqltool/commands-en/
 - **GitHub Releases**: https://github.com/JankeUwe/sqmSQLTool/releases
 
