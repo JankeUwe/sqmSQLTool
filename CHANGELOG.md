@@ -1,5 +1,22 @@
 ﻿# sqmSQLTool — Changelog
 
+## [1.9.276.0] - 2026-12-26
+
+### Erweiterung: Invoke-sqmHealthReport mit Query Store, Statistiken, SET-Optionen und AlwaysOn
+
+- Neue Abschnitte `QueryStore` (Top-Abfragen und Probleme der letzten 7 Tage, nur lesend), `Statistics` (veraltete, nie aktualisierte und NORECOMPUTE-Statistiken), `SetOptions` und `AlwaysOn` (Replikat- und Datenbankstatus, Queues, Distributed AGs).
+- Der Abschnitt `Security` prueft zusaetzlich Logins (`Invoke-sqmLoginAudit`, letzter Zugriff nur mit `-InDepth`) und Verschluesselung (`Test-sqmEncryptionStatus`). Scheitert ein Teil, laufen die anderen weiter.
+- `-Database` gilt jetzt auch fuer QueryStore, Statistics und SetOptions.
+- Laufzeitvarianz aus dem Query Store erscheint im Bericht nur als Info, weil sie auch bei Abfragen unter 1 ms anschlaegt.
+
+### Neu: Get-sqmSetOptionRisk
+
+- Findet Prozeduren, Funktionen, Trigger, Views und Tabellen, die mit ANSI_NULLS oder QUOTED_IDENTIFIER OFF angelegt wurden. Warning, wenn die Datenbank gefilterte Indizes, indizierte Views oder indizierte berechnete Spalten hat (Fehler 1934 moeglich), sonst Info.
+
+### Fix: Get-sqmDistributedAgHealth bei benannten Instanzen
+
+- Die Berichtsdateien uebernahmen den Backslash aus dem Instanznamen in den Dateinamen.
+
 ## [1.9.275.0] - 2026-12-22
 
 ### Neu: Test-sqmLinkedServer (alle Linked Server einer Instanz testen)

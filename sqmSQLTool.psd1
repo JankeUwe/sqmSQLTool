@@ -17,7 +17,7 @@
 	RootModule			   = 'sqmSQLTool.psm1'
 	
 	# Version number of this module.
-	ModuleVersion		   = '1.9.275.0'
+	ModuleVersion		   = '1.9.276.0'
 	
 	# ID used to uniquely identify this module
 	GUID				   = 'c4b10ba2-aee2-4d8d-ad86-a6e97c346ba6'
@@ -157,6 +157,7 @@
 		'Get-sqmServerUtilization',
 		'Get-sqmSpnReport',
 		'Get-sqmStatisticsHealth',
+		'Get-sqmSetOptionRisk',
 		'Get-sqmSQLInstanceCheck',
 		'Get-sqmSupportedCollations',
 		'Get-sqmServiceBrokerHealth',

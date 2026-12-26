@@ -52,6 +52,7 @@ $categoryMap = @{
     'Get-sqmHpuAllowGroup'                = 'Active Directory Integration'
     'Get-sqmIndexFragmentation'           = 'Performance Analysis & Optimization'
     'Get-sqmIndexHealth'                  = 'Performance Analysis & Optimization'
+    'Get-sqmSetOptionRisk'                = 'Performance Analysis & Optimization'
     'Get-sqmStatisticsHealth'             = 'Performance Analysis & Optimization'
     'Get-sqmIndexUsageReport'             = 'Performance Analysis & Optimization'
     'Get-sqmPlanCacheReport'              = 'Performance Analysis & Optimization'

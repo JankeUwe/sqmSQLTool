@@ -148,8 +148,8 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 				# Erstelle Report
 				$timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 				$reportDate = Get-Date -Format "yyyy-MM-dd"
-				$reportFile = Join-Path -Path $OutputPath -ChildPath "Distributed-AG-Health-$instance-$reportDate.txt"
-				$csvFile = Join-Path -Path $OutputPath -ChildPath "Distributed-AG-Health-$instance-$reportDate.csv"
+				$reportFile = Join-Path -Path $OutputPath -ChildPath "Distributed-AG-Health-$($instance -replace '[\\/:*?"<>|,]', '_')-$reportDate.txt"
+				$csvFile = Join-Path -Path $OutputPath -ChildPath "Distributed-AG-Health-$($instance -replace '[\\/:*?"<>|,]', '_')-$reportDate.csv"
 
 				$reportContent = @(
 					"================================================================"
@@ -206,7 +206,7 @@ ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name, DB_NAME(adbrs.data
 				$dagRows | Export-Csv -Path $csvFile -NoTypeInformation -Encoding UTF8 -Force
 
 				# HTML-Bericht: pro AG eine Tabelle mit Replicas, Sync-Status farblich markiert
-				$htmlFile = Join-Path -Path $OutputPath -ChildPath "Distributed-AG-Health-$instance-$reportDate.html"
+				$htmlFile = Join-Path -Path $OutputPath -ChildPath "Distributed-AG-Health-$($instance -replace '[\\/:*?"<>|,]', '_')-$reportDate.html"
 				$bodySections = foreach ($agGroup in $dagsByAg)
 				{
 					$agName = $agGroup.Name

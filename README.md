@@ -77,7 +77,7 @@ Import-Module ./sqmSQLTool/sqmSQLTool.psd1 -Force
 ### Verify Installation
 ```powershell
 Get-Command -Module sqmSQLTool | Measure-Object
-# Output: 164 functions
+# Output: 165 functions
 ```
 
 ### Updates
@@ -106,7 +106,7 @@ Set-sqmConfig -UpdateMode Off         # no check
 - `Complete-sqmListenerMigration` - Listener migration workflow
 
 ### Performance & Health
-- `Invoke-sqmHealthReport` - All checks in one call: one HTML report with prioritized findings, linked detail reports, optional ZIP
+- `Invoke-sqmHealthReport` - All checks in one call (including Query Store, statistics, SET options, AlwaysOn, logins, encryption): one HTML report with prioritized findings, linked detail reports, optional ZIP
 - `Get-sqmPlanCacheReport` - Top N plan cache statements by CPU, duration, reads, grants, spills, with .sqlplan export
 - `Get-sqmPlanInsights` - Execution plan analysis: CE mismatches, SARGability, spills, missing indexes
 - `Get-sqmIndexUsageReport` - Unused, duplicate and overlapping indexes, heaps (read-only, DROP script commented out)
@@ -122,6 +122,7 @@ Set-sqmConfig -UpdateMode Off         # no check
 - `Get-sqmAutoGrowthReport` - Database autogrowth tracking
 - `Get-sqmIndexFragmentation` - Index fragmentation analysis
 - `Get-sqmIndexHealth` - State of all indexes (size, fragmentation, fill factor, status) and what Invoke-sqmIndexOptimize would do; read-only
+- `Get-sqmSetOptionRisk` - Objects created with ANSI_NULLS / QUOTED_IDENTIFIER OFF (error 1934 risk)
 - `Get-sqmStatisticsHealth` - State of all statistics (age, changes, sample, auto-update settings) and what Invoke-sqmUpdateStatistics would update; read-only
 - `Invoke-sqmIndexOptimize` - Index maintenance with sensible defaults: REORGANIZE 5-30 %, REBUILD ONLINE from 30 % with low-priority wait, per partition, time limit
 
@@ -146,7 +147,7 @@ Set-sqmConfig -UpdateMode Off         # no check
 ## 📚 Documentation
 
 ### Full Command Reference
-Complete documentation with examples for all 164 functions:
+Complete documentation with examples for all 165 functions:
 - **HTML Reference**: https://www.powershelldba.de/sqmsqltool/commands-en/
 - **GitHub Releases**: https://github.com/JankeUwe/sqmSQLTool/releases
 

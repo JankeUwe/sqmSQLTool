@@ -20,11 +20,18 @@
       Backups           Backup control against thresholds, honours sqm_BackupExclude, flags
                         databases created after the last backup run (Test-sqmBackupStatus)
       PlanCache         Most expensive statements (Get-sqmPlanCacheReport)
+      QueryStore        Top queries of the last 7 days and Query Store problems per database
+                        (Invoke-sqmQueryStore, read only)
       Indexes           Unused/duplicate/overlapping indexes, heaps (Get-sqmIndexUsageReport)
                         + missing indexes (Get-sqmMissingIndexes)
+      Statistics        Stale, never updated and NORECOMPUTE statistics (Get-sqmStatisticsHealth)
+      SetOptions        Objects stored with ANSI_NULLS / QUOTED_IDENTIFIER OFF (Get-sqmSetOptionRisk)
       FileLatency       Latency per database file (Get-sqmFileLatencyReport)
       Deadlocks         Deadlocks of the last -DeadlockDays days (Get-sqmDeadlockReport)
-      Security          Sysadmin accounts (Get-sqmSysadminAccounts)
+      AlwaysOn          Replica and database state, queues, distributed AGs
+                        (Get-sqmAlwaysOnHealthReport, Get-sqmDistributedAgHealth)
+      Security          Sysadmin accounts (Get-sqmSysadminAccounts), login audit
+                        (Invoke-sqmLoginAudit) and encryption (Test-sqmEncryptionStatus)
       Disk              Free space and growth forecast (Get-sqmDiskSpaceReport)
 
     Every section runs on its own: if one fails (missing permission, old version), the
@@ -47,7 +54,7 @@
     Sections to leave out, e.g. Indexes on an instance with thousands of databases.
 
 .PARAMETER Database
-    Restricts PlanCache and Indexes to these databases (wildcards allowed).
+    Restricts PlanCache, QueryStore, Indexes, Statistics and SetOptions to these databases (wildcards allowed).
 
 .PARAMETER SampleSeconds
     0 (default): waits and file latency cumulative since start. 1-600: both are measured
@@ -55,7 +62,7 @@
 
 .PARAMETER InDepth
     PlanCache with all seven metrics instead of CPU/Duration/Reads, and -SampleSeconds 30
-    if no -SampleSeconds is given.
+    if no -SampleSeconds is given. The login audit then also evaluates last access.
 
 .PARAMETER ExportPlans
     Saves the plan cache statement plans as .sqlplan to Details\Plans.
@@ -114,10 +121,10 @@ function Invoke-sqmHealthReport
 		[Parameter(Mandatory = $false)]
 		[System.Management.Automation.PSCredential]$SqlCredential,
 		[Parameter(Mandatory = $false)]
-		[ValidateSet('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'Indexes', 'FileLatency', 'Deadlocks', 'Security', 'Disk')]
-		[string[]]$Section = @('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'Indexes', 'FileLatency', 'Deadlocks', 'Security', 'Disk'),
+		[ValidateSet('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'QueryStore', 'Indexes', 'Statistics', 'SetOptions', 'FileLatency', 'Deadlocks', 'AlwaysOn', 'Security', 'Disk')]
+		[string[]]$Section = @('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'QueryStore', 'Indexes', 'Statistics', 'SetOptions', 'FileLatency', 'Deadlocks', 'AlwaysOn', 'Security', 'Disk'),
 		[Parameter(Mandatory = $false)]
-		[ValidateSet('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'Indexes', 'FileLatency', 'Deadlocks', 'Security', 'Disk')]
+		[ValidateSet('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'QueryStore', 'Indexes', 'Statistics', 'SetOptions', 'FileLatency', 'Deadlocks', 'AlwaysOn', 'Security', 'Disk')]
 		[string[]]$SkipSection = @(),
 		[Parameter(Mandatory = $false)]
 		[string[]]$Database = @(),
@@ -171,7 +178,7 @@ function Invoke-sqmHealthReport
 	process
 	{
 		$runStart = Get-Date
-		$order = @('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'Indexes', 'FileLatency', 'Deadlocks', 'Security', 'Disk')
+		$order = @('Instance', 'Waits', 'Activity', 'OpenTransactions', 'TempDb', 'Databases', 'Backups', 'PlanCache', 'QueryStore', 'Indexes', 'Statistics', 'SetOptions', 'FileLatency', 'Deadlocks', 'AlwaysOn', 'Security', 'Disk')
 		$todo = @($order | Where-Object { $_ -in $Section -and $_ -notin $SkipSection })
 
 		$conn = @{ SqlInstance = $SqlInstance }
@@ -252,6 +259,12 @@ FROM sys.dm_os_sys_info si
 			[void]$sb.Append('</table>')
 			if ($r.Count -gt $Max) { [void]$sb.Append("<p>... $($r.Count - $Max) weitere Zeile(n) im Detailbericht.</p>") }
 			return $sb.ToString()
+		}
+		# -Database gilt fuer mehrere Abschnitte (Platzhalter erlaubt)
+		$inScope = {
+			param ([string]$n)
+			if ($Database.Count -eq 0) { return $true }
+			return @($Database | Where-Object { $n -like $_ }).Count -gt 0
 		}
 		$mapSeverity = {
 			param ([string]$s)
@@ -464,6 +477,95 @@ ORDER BY (su.user_objects_alloc_page_count + su.internal_objects_alloc_page_coun
 						$big = @($mi | Where-Object { [double]$_.ImpactScore -ge 1000 })
 						if ($big.Count -gt 0) { & $addFinding 'Warning' 'Indexes' "$($big.Count) fehlende(r) Index(e) mit Impact-Score >= 1000" (($big | Select-Object -First 5 | ForEach-Object { "$($_.DatabaseName).$($_.TableName) ($($_.ImpactScore))" }) -join '; ') }
 					}
+					'QueryStore'
+					{
+						if ([int](([string]$info.ProductVersion) -split '\.')[0] -lt 13)
+						{
+							$html = "<p>Query Store gibt es erst ab SQL Server 2016.</p>"
+							break
+						}
+						$dbs = @(Invoke-DbaQuery @conn -Database master -EnableException -Query "SELECT name AS Name, CAST(is_query_store_on AS int) AS QueryStoreOn FROM sys.databases WHERE database_id > 4 AND state = 0 AND HAS_DBACCESS(name) = 1 ORDER BY name" | Where-Object { & $inScope $_.Name })
+						$off = @($dbs | Where-Object { [int]$_.QueryStoreOn -ne 1 } | ForEach-Object { $_.Name })
+						$on = @($dbs | Where-Object { [int]$_.QueryStoreOn -eq 1 } | ForEach-Object { $_.Name })
+						if ($off.Count -gt 0) { & $addFinding 'Info' 'QueryStore' "Query Store in $($off.Count) Datenbank(en) aus" (($off | Select-Object -First 10) -join ', ') }
+						$qs = @()
+						if ($on.Count -gt 0)
+						{
+							$qs = @(Invoke-sqmQueryStore @conn -Database $on -Query -Diagnose -LookbackHours 168 -TopN $Top -OutputPath $details -NoOpen -EnableException 3>$null 6>$null)
+						}
+						$overview = @($qs | ForEach-Object {
+								[PSCustomObject]@{ Database = $_.DatabaseName; State = $_.QSOptions.ActualState; 'Storage %' = $_.QSOptions.StoragePct; Queries = @($_.TopQueries).Count; Issues = $_.IssueCount }
+							})
+						$html = "<p>Zeitraum: 7 Tage. Query Store aktiv in $($on.Count), aus in $($off.Count) Datenbank(en).</p>" + (& $table $overview @('Database', 'State', 'Storage %', 'Queries', 'Issues') ([math]::Max($Top, 25)))
+						foreach ($q in $qs)
+						{
+							foreach ($g in (@($q.Issues) | Where-Object { $_ } | Group-Object Category))
+							{
+								# HighVariance schlaegt auch bei Abfragen unter 1 ms an, daher nur als Hinweis
+								$sv = if (@($g.Group | Where-Object Severity -eq 'Critical').Count -gt 0) { 'Critical' } elseif ($g.Name -eq 'HighVariance') { 'Info' } else { 'Warning' }
+								& $addFinding $sv 'QueryStore' "$($q.DatabaseName): $($g.Count) x $($g.Name)" (@($g.Group)[0].Description)
+							}
+						}
+					}
+					'Statistics'
+					{
+						$sp = @{ OnlyProblems = $true; OutputPath = $details; NoOpen = $true }
+						$patterns = if ($Database.Count -gt 0) { $Database } else { @('*') }
+						$st = @(foreach ($p in $patterns) { Get-sqmStatisticsHealth @conn @sp -Database $p -EnableException 3>$null 6>$null })
+						$st = @($st | Where-Object { $_ } | Sort-Object Database, Table, Statistic -Unique)
+						$sum = @($st | Group-Object Database | ForEach-Object {
+								$g = @($_.Group)
+								[PSCustomObject]@{ Database = $_.Name; Stale = @($g | Where-Object Status -eq 'Stale').Count; NeverUpdated = @($g | Where-Object Status -eq 'NeverUpdated').Count; NoRecompute = @($g | Where-Object NoRecompute).Count; AutoUpdate = $g[0].AutoUpdateStats }
+							})
+						$html = "<p>Nur auffaellige Statistiken.</p>" + (& $table $sum @('Database', 'Stale', 'NeverUpdated', 'NoRecompute', 'AutoUpdate') ([math]::Max($Top, 25)))
+						$html += '<h3>Meiste Aenderungen</h3>' + (& $table ($st | Sort-Object Modifications -Descending) @('Database', 'Table', 'Statistic', 'Rows', 'Modifications', 'LastUpdated', 'Status') $Top)
+						foreach ($d in $sum)
+						{
+							if (-not $d.AutoUpdate) { & $addFinding 'Warning' 'Statistics' "$($d.Database): AUTO_UPDATE_STATISTICS ist aus" 'Statistiken werden nur noch durch Wartung aktualisiert.' }
+							$large = @($st | Where-Object { $_.Database -eq $d.Database -and $_.Status -eq 'Stale' -and [long]$_.Rows -ge 100000 }).Count
+							if ($d.Stale -gt 0)
+							{
+								$sv = if ($large -gt 0) { 'Warning' } else { 'Info' }
+								& $addFinding $sv 'Statistics' "$($d.Database): $($d.Stale) veraltete Statistik(en), davon $large auf Tabellen ab 100000 Zeilen" 'Aktualisieren mit Invoke-sqmUpdateStatistics.'
+							}
+						}
+					}
+					'SetOptions'
+					{
+						$so = @(Get-sqmSetOptionRisk @conn -Database $Database -OutputPath $details -NoOpen -EnableException 3>$null 6>$null | Where-Object { $_ })
+						$html = "<p>Objekte, die mit ANSI_NULLS oder QUOTED_IDENTIFIER OFF angelegt wurden.</p>" + (& $table ($so | Sort-Object @{ e = { if ($_.Severity -eq 'Warning') { 0 } else { 1 } } }, Database) @('Severity', 'Database', 'SchemaName', 'ObjectName', 'ObjectType', 'Detail') $Top)
+						foreach ($g in ($so | Group-Object Database))
+						{
+							$sv = if (@($g.Group | Where-Object Severity -eq 'Warning').Count -gt 0) { 'Warning' } else { 'Info' }
+							& $addFinding $sv 'SetOptions' "$($g.Name): $($g.Count) Objekt(e) mit riskanten SET-Optionen" (@($g.Group | Sort-Object Severity -Descending)[0].Detail)
+						}
+					}
+					'AlwaysOn'
+					{
+						if ([int]$info.IsHadrEnabled -ne 1)
+						{
+							$html = "<p class='ok'>AlwaysOn ist auf dieser Instanz nicht aktiviert.</p>"
+							break
+						}
+						$ag = Get-sqmAlwaysOnHealthReport @conn -OutputPath $details -NoOpen -EnableException 3>$null 6>$null
+						$rows = @($ag.HealthRows | Where-Object { $_ })
+						$html = & $table $rows @('AgName', 'ReplicaName', 'Role', 'DatabaseName', 'DbSyncState', 'ConnectionState', 'RedoQueueMB', 'SendQueueMB', 'OverallStatus') ([math]::Max($Top, 25))
+						foreach ($r in $rows)
+						{
+							$sv = & $mapSeverity $r.OverallStatus
+							if ($sv) { & $addFinding $sv 'AlwaysOn' "$($r.AgName) / $($r.ReplicaName) / $($r.DatabaseName): $($r.DbSyncState)" "Verbindung $($r.ConnectionState), Redo $($r.RedoQueueMB) MB, Send $($r.SendQueueMB) MB" }
+						}
+						$dag = Get-sqmDistributedAgHealth @conn -OutputPath $details -NoOpen -EnableException 3>$null 6>$null
+						$dagRows = @($dag.Details | Where-Object { $_ })
+						if ($dagRows.Count -gt 0)
+						{
+							$html += '<h3>Distributed AG</h3>' + (& $table $dagRows @('PrimaryAgName', 'ReplicaName', 'Role', 'SyncHealth', 'DatabaseName', 'DbSyncState') ([math]::Max($Top, 25)))
+							foreach ($u in ($dagRows | Where-Object { [string]$_.SyncHealth -and [string]$_.SyncHealth -ne 'HEALTHY' } | Sort-Object PrimaryAgName, ReplicaName -Unique))
+							{
+								& $addFinding 'Warning' 'AlwaysOn' "Distributed AG $($u.PrimaryAgName) / $($u.ReplicaName): $($u.SyncHealth)" 'Details im Bericht der Distributed AG.'
+							}
+						}
+					}
 					'FileLatency'
 					{
 						$lp = @{ OutputPath = $details; NoOpen = $true }
@@ -489,11 +591,49 @@ ORDER BY (su.user_objects_alloc_page_count + su.internal_objects_alloc_page_coun
 					}
 					'Security'
 					{
-						$sa = Get-sqmSysadminAccounts @conn -OutputPath $details -NoOpen -EnableException 3>$null 6>$null
-						$rows = @($sa.DetailRows)
-						$html = & $table $rows @('LoginName', 'LoginType', 'IsEnabled', 'IsSa', 'LastLogin', 'Status', 'Message') ([math]::Max($Top, 25))
-						foreach ($r in $rows) { $sv = & $mapSeverity $r.Status; if ($sv) { & $addFinding $sv 'Security' "Sysadmin $($r.LoginName)" $r.Message } }
-						& $addFinding 'Info' 'Security' "$($rows.Count) Konto/Konten mit sysadmin" 'Vollstaendiges Login-Audit: Invoke-sqmLoginAudit.'
+						# Drei unabhaengige Teile: scheitert einer, laufen die anderen trotzdem
+						$parts = [ordered]@{
+							'Sysadmin-Konten' = {
+								$sa = Get-sqmSysadminAccounts @conn -OutputPath $details -NoOpen -EnableException 3>$null 6>$null
+								$rows = @($sa.DetailRows)
+								foreach ($r in $rows) { $sv = & $mapSeverity $r.Status; if ($sv) { & $addFinding $sv 'Security' "Sysadmin $($r.LoginName)" $r.Message } }
+								& $addFinding 'Info' 'Security' "$($rows.Count) Konto/Konten mit sysadmin" 'Liste im Abschnitt Security.'
+								& $table $rows @('LoginName', 'LoginType', 'IsEnabled', 'IsSa', 'LastLogin', 'Status', 'Message') ([math]::Max($Top, 25))
+							}
+							'Login-Audit'     = {
+								$la = @{ OutputPath = $details; NoOpen = $true }
+								if (-not $InDepth) { $la['SkipAccessCheck'] = $true }
+								$audit = Invoke-sqmLoginAudit @conn @la -EnableException 3>$null 6>$null
+								$rows = @($audit.DetailRows | Where-Object { $_ -and $_.Status -eq 'Warning' })
+								foreach ($g in ($rows | Group-Object FindingType))
+								{
+									$sv = if ($g.Name -eq 'NoAccessTracking') { 'Info' } else { 'Warning' }
+									& $addFinding $sv 'Security' "Login-Audit $($g.Name): $($g.Count)" ((@($g.Group) | Select-Object -First 5 | ForEach-Object { $_.LoginName }) -join ', ')
+								}
+								& $table $rows @('LoginName', 'LoginType', 'IsSysadmin', 'FindingType', 'Detail') ([math]::Max($Top, 25))
+							}
+							'Verschluesselung' = {
+								$enc3 = Test-sqmEncryptionStatus @conn -OutputPath $details -NoOpen -EnableException 3>$null 6>$null
+								if ($enc3.Status -eq 'Error') { throw $enc3.Message }
+								$rows = @($enc3.Findings | Where-Object { $_ -and $_.Status -in 'Critical', 'Warning' })
+								foreach ($r in $rows) { & $addFinding $r.Status 'Security' "$($r.Category): $($r.Check)" "$($r.Detail) $($r.Recommendation)".Trim() }
+								& $table $rows @('Category', 'Check', 'Status', 'Detail', 'Recommendation') ([math]::Max($Top, 25))
+							}
+						}
+						$failed = 0
+						foreach ($name in $parts.Keys)
+						{
+							$html += "<h3>$name</h3>"
+							try { $html += & $parts[$name] }
+							catch
+							{
+								$failed++
+								$html += "<p class='crit'>Nicht ausgewertet: $(& $enc $_.Exception.Message)</p>"
+								& $addFinding 'Warning' 'Security' "$name konnte nicht ausgewertet werden" $_.Exception.Message
+								Invoke-sqmLogging -Message "[Security/$name] fehlgeschlagen: $($_.Exception.Message)" -FunctionName $functionName -Level "WARNING"
+							}
+						}
+						if ($failed -eq $parts.Count) { throw 'Keine der Security-Pruefungen konnte ausgefuehrt werden.' }
 					}
 					'Disk'
 					{

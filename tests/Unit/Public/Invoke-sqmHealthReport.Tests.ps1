@@ -31,6 +31,18 @@ Describe 'Invoke-sqmHealthReport' {
             [PSCustomObject]@{ SessionId = 77; LoginName = 'app'; HostName = 'h'; ProgramName = 'App'; DatabaseName = 'Shop'; BeginTime = (Get-Date).AddMinutes(-30); OpenSeconds = 1800; SessionStatus = 'sleeping'; LogUsedMB = 12.5; LastSqlText = 'UPDATE x' }
         }
         Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'dm_db_session_space_usage' } { }
+        Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'is_query_store_on' } {
+            [PSCustomObject]@{ Name = 'Shop'; QueryStoreOn = 1 }
+            [PSCustomObject]@{ Name = 'Arch'; QueryStoreOn = 0 }
+        }
+        Mock -ModuleName sqmSQLTool Invoke-sqmQueryStore { [PSCustomObject]@{ DatabaseName = 'Shop'; QSOptions = [PSCustomObject]@{ ActualState = 'READ_ONLY'; StoragePct = 99 }; TopQueries = @(); IssueCount = 2
+                Issues = @([PSCustomObject]@{ Severity = 'Critical'; Category = 'ReadOnly'; Description = 'ro' }, [PSCustomObject]@{ Severity = 'Warning'; Category = 'HighVariance'; Description = 'v' }) } }
+        Mock -ModuleName sqmSQLTool Get-sqmStatisticsHealth { [PSCustomObject]@{ Database = 'Shop'; Table = 'dbo.T'; Statistic = 'S1'; Status = 'Stale'; Rows = 500000; Modifications = 90000; NoRecompute = $false; AutoUpdateStats = $false } }
+        Mock -ModuleName sqmSQLTool Get-sqmSetOptionRisk { [PSCustomObject]@{ Severity = 'Warning'; Database = 'Shop'; SchemaName = 'dbo'; ObjectName = 'p'; ObjectType = 'SQL_STORED_PROCEDURE'; Detail = 'QUOTED_IDENTIFIER OFF' } }
+        Mock -ModuleName sqmSQLTool Get-sqmAlwaysOnHealthReport { [PSCustomObject]@{ HealthRows = @([PSCustomObject]@{ AgName = 'AG1'; ReplicaName = 'N2'; DatabaseName = 'Shop'; DbSyncState = 'NOT SYNCHRONIZING'; OverallStatus = 'Critical' }) } }
+        Mock -ModuleName sqmSQLTool Get-sqmDistributedAgHealth { [PSCustomObject]@{ Details = @([PSCustomObject]@{ PrimaryAgName = 'DAG1'; ReplicaName = 'AG2'; SyncHealth = 'NOT_HEALTHY' }) } }
+        Mock -ModuleName sqmSQLTool Invoke-sqmLoginAudit { [PSCustomObject]@{ DetailRows = @([PSCustomObject]@{ LoginName = 'app'; FindingType = 'PolicyOff'; Status = 'Warning' }, [PSCustomObject]@{ LoginName = 'ok'; FindingType = 'Clean'; Status = 'OK' }) } }
+        Mock -ModuleName sqmSQLTool Test-sqmEncryptionStatus { [PSCustomObject]@{ Status = 'Critical'; Findings = @([PSCustomObject]@{ Category = 'TDE'; Check = 'Zertifikat'; Status = 'Critical'; Detail = 'kein Backup'; Recommendation = 'sichern' }) } }
         Mock -ModuleName sqmSQLTool Get-sqmSQLInstanceCheck {
             [PSCustomObject]@{ Check = 'MAXDOP'; CurrentValue = 0; Recommended = '2..8'; Status = 'Warning'; Message = 'm' }
             [PSCustomObject]@{ Check = 'CTFP'; CurrentValue = 5; Recommended = '>= 50'; Status = 'Failed'; Message = 'm' }
@@ -50,9 +62,43 @@ Describe 'Invoke-sqmHealthReport' {
         Mock -ModuleName sqmSQLTool Get-sqmDiskSpaceReport { [PSCustomObject]@{ DetailRows = @([PSCustomObject]@{ MountPoint = 'E:\'; FreePct = 4; Status = 'Critical'; Message = 'voll' }) } }
     }
 
-    It 'Fuehrt alle 13 Abschnitte aus und schreibt index.html' {
+    It 'Query Store, Statistiken, SET-Optionen, AlwaysOn und Security liefern Befunde' {
+        Mock -ModuleName sqmSQLTool Invoke-DbaQuery -ParameterFilter { $Query -match 'dm_os_sys_info' } {
+            [PSCustomObject]@{ ServerName = 'SQL01'; ProductVersion = '16.0.1'; ProductLevel = 'RTM'; ProductUpdateLevel = 'CU1'; Edition = 'Enterprise'
+                IsHadrEnabled = 1; IsClustered = 0; StartTime = (Get-Date).AddDays(-20); CpuCount = 8; PhysicalMemoryMB = 1; CommittedMB = 1; TargetMB = 1; UserDatabases = 2 }
+        }
+        $r = Invoke-sqmHealthReport -SqlInstance 'SQL01' -Section QueryStore, Statistics, SetOptions, AlwaysOn, Security -OutputPath $script:out -NoOpen
+        $r.Sections.Status | Should -Not -Contain 'Failed'
+        $f = $r.Findings
+        ($f | Where-Object Finding -eq 'Shop: 1 x ReadOnly').Severity | Should -Be 'Critical'
+        ($f | Where-Object Finding -like 'Query Store in 1 *').Severity | Should -Be 'Info'
+        ($f | Where-Object Finding -like 'Shop: 1 veraltete*').Severity | Should -Be 'Warning'
+        ($f | Where-Object Finding -like '*AUTO_UPDATE*').Severity | Should -Be 'Warning'
+        ($f | Where-Object Section -eq 'SetOptions').Severity | Should -Be 'Warning'
+        ($f | Where-Object Finding -like 'AG1 / N2*').Severity | Should -Be 'Critical'
+        ($f | Where-Object Finding -like 'Distributed AG DAG1*').Severity | Should -Be 'Warning'
+        ($f | Where-Object Finding -like 'Login-Audit PolicyOff*').Severity | Should -Be 'Warning'
+        ($f | Where-Object Finding -eq 'TDE: Zertifikat').Severity | Should -Be 'Critical'
+        Should -Invoke -ModuleName sqmSQLTool Invoke-sqmQueryStore -Exactly 1 -ParameterFilter { $Database.Count -eq 1 -and $Database[0] -eq 'Shop' }
+        Should -Invoke -ModuleName sqmSQLTool Invoke-sqmLoginAudit -Exactly 1 -ParameterFilter { $SkipAccessCheck }
+    }
+
+    It 'Security: ein fehlschlagender Teil laesst die anderen laufen' {
+        Mock -ModuleName sqmSQLTool Invoke-sqmLoginAudit { throw 'kein Recht' }
+        $r = Invoke-sqmHealthReport -SqlInstance 'SQL01' -Section Security -OutputPath $script:out -NoOpen
+        ($r.Findings | Where-Object Finding -like 'Login-Audit konnte*').Detail | Should -Match 'kein Recht'
+        ($r.Findings | Where-Object Finding -eq 'TDE: Zertifikat').Severity | Should -Be 'Critical'
+    }
+
+    It 'AlwaysOn wird ohne HADR uebersprungen' {
+        $r = Invoke-sqmHealthReport -SqlInstance 'SQL01' -Section AlwaysOn -OutputPath $script:out -NoOpen
+        $r.Findings | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName sqmSQLTool Get-sqmAlwaysOnHealthReport -Exactly 0
+    }
+
+    It 'Fuehrt alle 17 Abschnitte aus und schreibt index.html' {
         $r = Invoke-sqmHealthReport -SqlInstance 'SQL01' -OutputPath $script:out -NoOpen
-        $r.Sections.Count | Should -Be 13
+        $r.Sections.Count | Should -Be 17
         Test-Path $r.HtmlFile | Should -Be $true
         (Get-Content $r.HtmlFile -Raw) | Should -Match "id='s-OpenTransactions'"
     }
